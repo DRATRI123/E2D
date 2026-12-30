@@ -10,3 +10,4 @@ apps/android/app/src/main/java/uniffi/
 .kotlin/
 __pycache__/
 /dist
+apps/android/app/src/main/assets/licences.txt

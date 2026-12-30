@@ -1,0 +1,400 @@
+package app.businessos.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.businessos.R
+import uniffi.bos_core.Choice
+import uniffi.bos_core.formatMoney
+import uniffi.bos_core.formatQuantity
+
+fun rupees(paise: Long): String = "₹\u00A0" + formatMoney(paise)
+
+fun quantity(e3: Long, unit: String): String = formatQuantity(e3) + "\u00A0" + unit
+
+@Composable
+fun isHindi(): Boolean = LocalConfiguration.current.locales[0].language == "hi"
+
+@Composable
+fun Choice.label(): String = if (isHindi()) nameHi else nameEn
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Screen(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottom: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    if (onBack != null) IconButton(onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = actions,
+            )
+        },
+        bottomBar = bottom,
+        content = content,
+    )
+}
+
+/** A scrolling form. The keyboard pushes it up, so the active field stays visible. */
+@Composable
+fun FormScreen(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottom: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) = Screen(title, onBack, actions, bottom) { pad ->
+    Column(
+        Modifier.padding(pad).consumeWindowInsets(pad).imePadding().verticalScroll(rememberScrollState())
+            .fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun MainButton(text: String, action: Action, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled && !action.busy) {
+        if (action.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(text)
+    }
+}
+
+@Composable
+fun SecondButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled) { Text(text, textAlign = TextAlign.Center) }
+}
+
+@Composable
+fun Field(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    type: KeyboardType = KeyboardType.Text,
+    caps: KeyboardCapitalization = KeyboardCapitalization.Words,
+    help: String? = null,
+    prefix: String? = null,
+    suffix: String? = null,
+    lines: Int = 1,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.take(if (lines > 1) 500 else 200)) },
+        label = { Text(label) },
+        modifier = modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(capitalization = caps, keyboardType = type),
+        supportingText = help?.let { { Text(it) } },
+        prefix = prefix?.let { { Text("$it ") } },
+        suffix = suffix?.let { { Text(it) } },
+        singleLine = lines == 1,
+        maxLines = lines,
+        trailingIcon = trailing,
+    )
+}
+
+@Composable
+fun MoneyField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, help: String? = null) =
+    Field(value, onChange, label, modifier, KeyboardType.Decimal, help = help, prefix = "₹")
+
+@Composable
+fun SwitchRow(text: String, on: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyLarge)
+            if (help != null) Muted(help)
+        }
+        Switch(on, onCheckedChange = null)
+    }
+}
+
+/** A field that opens a list. Long lists can be searched. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PickField(label: String, options: List<Choice>, selected: String?, help: String? = null, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.find { it.code == selected }?.label() ?: ""
+    Box {
+        OutlinedTextField(
+            value = current,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+            supportingText = help?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(Modifier.matchParentSize().clickable(onClickLabel = label, role = Role.DropdownList) { open = true })
+    }
+    if (!open) return
+    var query by remember { mutableStateOf("") }
+    ModalBottomSheet({ open = false }) {
+        Text(label, Modifier.padding(horizontal = 24.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        if (options.size > 12) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp))
+        val shown = options.filter { query in it.nameHi || it.nameEn.contains(query.trim(), ignoreCase = true) }
+        LazyColumn(Modifier.imePadding()) {
+            items(shown, key = { it.code }) { o ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(o.code == selected, role = Role.RadioButton) {
+                        onPick(o.code)
+                        open = false
+                    }.heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(o.label(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    if (o.code == selected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, onScan: (() -> Unit)? = null) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        placeholder = { Text(stringResource(R.string.search)) },
+        leadingIcon = { Icon(Icons.Filled.Search, null) },
+        trailingIcon = {
+            when {
+                query.isNotEmpty() -> IconButton({ onChange("") }) {
+                    Icon(Icons.Filled.Clear, stringResource(R.string.clear))
+                }
+                onScan != null -> IconButton(onScan) {
+                    Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode))
+                }
+            }
+        },
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+fun Muted(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+fun Section(text: String) = Text(
+    text, Modifier.padding(top = 8.dp).semantics { heading() }, MaterialTheme.colorScheme.primary,
+    style = MaterialTheme.typography.titleSmall,
+)
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)
+    if (onClick == null) Card(modifier.fillMaxWidth(), colors = colors, content = content)
+    else Card(onClick, modifier.fillMaxWidth(), colors = colors, content = content)
+}
+
+/** A label on the left and an amount on the right. Read together by a screen reader. */
+@Composable
+fun AmountRow(label: String, value: String, strong: Boolean = false, color: Color = Color.Unspecified) {
+    val style = if (strong) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f, fill = false).padding(end = 12.dp), color, style = style)
+        Text(value, color = color, style = style, textAlign = TextAlign.End)
+    }
+}
+
+enum class Tone { Good, Warn, Bad, Plain }
+
+/** State is always written in words; colour only supports it. */
+@Composable
+fun StatusChip(text: String, tone: Tone) {
+    val c = MaterialTheme.colorScheme
+    val (back, front) = when (tone) {
+        Tone.Good -> c.primaryContainer to c.onPrimaryContainer
+        Tone.Warn -> c.surfaceVariant to LocalWarning.current
+        Tone.Bad -> c.errorContainer to c.onErrorContainer
+        Tone.Plain -> c.surfaceVariant to c.onSurface
+    }
+    Surface(color = back, contentColor = front, shape = MaterialTheme.shapes.small) {
+        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+fun ErrorBox(error: Throwable?, modifier: Modifier = Modifier) {
+    if (error == null) return
+    val text = errorText(LocalContext.current, error)
+    Surface(
+        modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null)
+            Spacer(Modifier.width(12.dp))
+            Text(text)
+        }
+    }
+}
+
+@Composable
+fun Waiting() = Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { CircularProgressIndicator() }
+
+@Composable
+fun EmptyBox(@DrawableRes icon: Int, title: String, text: String, action: Pair<String, () -> Unit>? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (action != null) Button(action.second, Modifier.heightIn(min = 48.dp)) { Text(action.first) }
+    }
+}
+
+/** Shows waiting, error or the loaded value. */
+@Composable
+fun <T> Loaded(state: Load<T>, content: @Composable (T) -> Unit) = when (state) {
+    is Load.Waiting -> Waiting()
+    is Load.Failed -> ErrorBox(state.error, Modifier.padding(16.dp))
+    is Load.Ready -> content(state.value)
+}
+
+/** The rows of a paged list, with its waiting, error and empty states. */
+fun <T> LazyListScope.pagedRows(
+    paged: Paged<T>,
+    key: (T) -> Any,
+    empty: @Composable () -> Unit,
+    row: @Composable (T) -> Unit,
+) {
+    itemsIndexed(paged.items, key = { _, it -> key(it) }) { i, it ->
+        if (i >= paged.items.size - 15) LaunchedEffect(paged, paged.items.size) { paged.next() }
+        row(it)
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+    item(key = "end") {
+        val error = paged.error
+        when {
+            error != null -> ErrorBox(error, Modifier.padding(16.dp))
+            !paged.ready -> Waiting()
+            paged.items.isEmpty() -> empty()
+        }
+    }
+}
+
+@Composable
+fun ListRow(title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable ColumnScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) Muted(subtitle)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp), content = trailing)
+    }
+}
+
+@Composable
+fun MenuRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick, role = Role.Button).heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 16.dp), MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Muted(subtitle)
+        }
+    }
+}

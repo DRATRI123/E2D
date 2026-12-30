@@ -1,0 +1,168 @@
+package app.businessos.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.businessos.AppState
+import app.businessos.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import uniffi.bos_core.CoreException
+
+val LocalApp = staticCompositionLocalOf<AppState> { error("no app state") }
+
+sealed interface Load<out T> {
+    data object Waiting : Load<Nothing>
+    data class Failed(val error: Throwable) : Load<Nothing>
+    data class Ready<T>(val value: T) : Load<T>
+}
+
+/** Loads again when a key or any saved data changes, and keeps the old value on screen meanwhile. */
+@Composable
+fun <T> rememberLoad(vararg keys: Any?, block: suspend AppState.() -> T): State<Load<T>> {
+    val app = LocalApp.current
+    val state = remember(*keys) { mutableStateOf<Load<T>>(Load.Waiting) }
+    LaunchedEffect(*keys, app.version) {
+        state.value = attempt { app.block() }.fold({ Load.Ready(it) }, { Load.Failed(it) })
+    }
+    return state
+}
+
+private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
+/** One button press: shows that work is going on, refuses a second press, keeps the error. */
+class Action(private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<Throwable?>(null)
+
+    fun run(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                error = attempt(block).exceptionOrNull()
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberAction(): Action {
+    val scope = rememberCoroutineScope()
+    return remember { Action(scope) }
+}
+
+const val PAGE = 50
+
+/** A long list that loads the next page when the user nears its end. */
+class Paged<T>(private val load: suspend (T?) -> List<T>) {
+    val items = mutableStateListOf<T>()
+    var ready by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<Throwable?>(null)
+        private set
+    private var end = false
+    private var loading = false
+
+    suspend fun next() {
+        if (end || loading) return
+        loading = true
+        try {
+            attempt { load(items.lastOrNull()) }
+                .onSuccess {
+                    items.addAll(it)
+                    end = it.size < PAGE
+                    error = null
+                }
+                .onFailure { error = it }
+            ready = true
+        } finally {
+            loading = false
+        }
+    }
+}
+
+@Composable
+fun <T> rememberPaged(vararg keys: Any?, load: suspend AppState.(T?) -> List<T>): Paged<T> {
+    val app = LocalApp.current
+    var shown by remember { mutableStateOf(Paged<T> { emptyList() }) }
+    LaunchedEffect(*keys, app.version) {
+        // The new list replaces the old one only when its first page is there: no flicker.
+        val next = Paged<T> { app.load(it) }
+        next.next()
+        shown = next
+    }
+    return shown
+}
+
+/** Turns an error code of the core into a sentence that says what to do. */
+fun errorText(context: Context, e: Throwable): String {
+    if (e !is CoreException.Failed) return context.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
+    @StringRes val id = when (e.code) {
+        "cannot_open" -> R.string.err_cannot_open
+        "newer_data" -> R.string.err_newer_data
+        "required" -> return context.getString(R.string.err_required, fieldName(context, e.detail))
+        "invalid" -> return context.getString(R.string.err_invalid, fieldName(context, e.detail))
+        "phone_exists" -> R.string.err_phone_exists
+        "barcode_exists" -> R.string.err_barcode_exists
+        "above_mrp" -> R.string.err_above_mrp
+        "no_tax_rate" -> R.string.err_no_tax_rate
+        "not_enough_stock" -> R.string.err_not_enough_stock
+        "date_before_last_bill" -> R.string.err_date_before_last_bill
+        "payment_too_large" -> R.string.err_payment_too_large
+        "bill_cancelled" -> R.string.err_bill_cancelled
+        "bill_has_payments" -> R.string.err_bill_has_payments
+        "bill_empty" -> R.string.err_bill_empty
+        "bad_quantity" -> R.string.err_bad_quantity
+        "bad_price" -> R.string.err_bad_price
+        "discount_too_large" -> R.string.err_discount_too_large
+        "amount_too_large" -> R.string.err_amount_too_large
+        "gstin_format" -> R.string.err_gstin_format
+        "gstin_state" -> R.string.err_gstin_state
+        "gstin_checksum" -> R.string.err_gstin_checksum
+        "seller_state_missing" -> R.string.err_seller_state_missing
+        "composition_inter_state" -> R.string.err_composition_inter_state
+        "wrong_pin" -> if (e.detail == "0") R.string.err_wrong_pin else R.string.err_wrong_pin_wait
+        "bad_pin" -> R.string.err_bad_pin
+        "storage_full_or_blocked" -> R.string.err_storage
+        "pdf_failed" -> R.string.err_pdf
+        "not_found" -> R.string.err_not_found
+        else -> return context.getString(R.string.err_other, "${e.code} ${e.detail}")
+    }
+    return context.getString(id, e.detail)
+}
+
+private fun fieldName(context: Context, field: String): String = when (field) {
+    "business_name" -> R.string.business_name
+    "name" -> R.string.name
+    "state" -> R.string.state
+    "reason" -> R.string.reason
+    "phone" -> R.string.phone
+    "price" -> R.string.price
+    "mrp" -> R.string.mrp
+    "hsn" -> R.string.hsn
+    "quantity" -> R.string.quantity
+    "amount" -> R.string.amount
+    "registration" -> R.string.gst_registration
+    else -> null
+}?.let(context::getString) ?: field
