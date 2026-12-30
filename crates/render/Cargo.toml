@@ -1,0 +1,15 @@
+[package]
+name = "bos-render"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bos-domain.workspace = true
+bos-documents.workspace = true
+bos-compliance-in.workspace = true
+# simple-text shapes Indian scripts; images are not needed yet.
+krilla = { workspace = true, features = ["simple-text"] }
+rustybuzz.workspace = true
+thiserror.workspace = true
