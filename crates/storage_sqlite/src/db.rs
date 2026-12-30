@@ -160,7 +160,7 @@ pub(crate) struct Change<'a> {
 /// All matching rows of a table as JSON, for the change log and the outbox.
 pub(crate) fn rows_json(conn: &Connection, table: &str, column: &str, id: &str) -> Result<Value> {
     let mut st = conn.prepare_cached(&format!("SELECT * FROM {table} WHERE {column} = ?1"))?;
-    let names: Vec<String> = st.column_names().into_iter().map(String::from).collect();
+    let names: Vec<String> = st.column_names().map(String::from).collect();
     let mut rows = st.query([id])?;
     let mut out = vec![];
     while let Some(row) = rows.next()? {

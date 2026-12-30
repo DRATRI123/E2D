@@ -2,6 +2,16 @@
 -- Money: *_paise. Unit price: *_e4 (4 decimals). Quantity: *_e3 (3 decimals). Rate: *_bp.
 -- Time: *_ms, UTC milliseconds. Business dates: TEXT yyyy-mm-dd.
 
+-- Allowed kinds are rows, not CHECK lists: a later release adds rows without rebuilding big tables.
+CREATE TABLE doc_types (code TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+INSERT INTO doc_types VALUES ('tax_invoice'),('bill_of_supply');
+CREATE TABLE movement_kinds (code TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+INSERT INTO movement_kinds VALUES ('opening'),('sale'),('sale_cancel'),('adjustment');
+CREATE TABLE journal_sources (code TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+INSERT INTO journal_sources VALUES ('document'),('document_cancel'),('payment'),('stock');
+CREATE TABLE roles (code TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+INSERT INTO roles VALUES ('owner');
+
 CREATE TABLE organizations (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL CHECK (length(trim(name)) > 0),
@@ -51,7 +61,7 @@ CREATE TABLE users (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id),
   name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner'))
+  role TEXT NOT NULL REFERENCES roles(code)
 ) STRICT;
 
 -- Per-phone settings: language, theme, PIN hash. Not synced.
@@ -61,7 +71,7 @@ CREATE TABLE number_series (
   org_id TEXT NOT NULL REFERENCES organizations(id),
   gst_registration_id TEXT NOT NULL REFERENCES gst_registrations(id),
   device_id TEXT NOT NULL REFERENCES devices(id),
-  doc_type TEXT NOT NULL,
+  doc_type TEXT NOT NULL REFERENCES doc_types(code),
   fy TEXT NOT NULL,
   last_number INTEGER NOT NULL CHECK (last_number > 0),
   last_date TEXT NOT NULL,
@@ -137,7 +147,7 @@ CREATE TABLE documents (
   gst_registration_id TEXT NOT NULL REFERENCES gst_registrations(id),
   device_id TEXT NOT NULL REFERENCES devices(id),
   user_id TEXT NOT NULL REFERENCES users(id),
-  doc_type TEXT NOT NULL CHECK (doc_type IN ('tax_invoice','bill_of_supply')),
+  doc_type TEXT NOT NULL REFERENCES doc_types(code),
   number TEXT NOT NULL CHECK (length(number) BETWEEN 1 AND 16),
   fy TEXT NOT NULL,
   doc_date TEXT NOT NULL,
@@ -204,7 +214,7 @@ CREATE TABLE inventory_movements (
   org_id TEXT NOT NULL REFERENCES organizations(id),
   warehouse_id TEXT NOT NULL REFERENCES warehouses(id),
   product_id TEXT NOT NULL REFERENCES products(id),
-  kind TEXT NOT NULL CHECK (kind IN ('opening','sale','sale_cancel','adjustment')),
+  kind TEXT NOT NULL REFERENCES movement_kinds(code),
   qty_e3 INTEGER NOT NULL CHECK (qty_e3 <> 0),
   value_paise INTEGER NOT NULL,
   document_id TEXT REFERENCES documents(id),
@@ -239,7 +249,7 @@ CREATE TABLE journal_entries (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id),
   entry_date TEXT NOT NULL,
-  source_type TEXT NOT NULL CHECK (source_type IN ('document','document_cancel','payment','stock')),
+  source_type TEXT NOT NULL REFERENCES journal_sources(code),
   source_id TEXT NOT NULL,
   reverses_id TEXT UNIQUE REFERENCES journal_entries(id),
   posted INTEGER NOT NULL DEFAULT 0 CHECK (posted IN (0,1)),

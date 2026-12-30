@@ -157,7 +157,7 @@ fn number(n: u64, small: &dyn Fn(usize) -> String, units: [&str; 4]) -> String {
             parts.push(format!("{} {unit}", small(value as usize)));
         }
     }
-    if n % 100 > 0 {
+    if !n.is_multiple_of(100) {
         parts.push(small((n % 100) as usize));
     }
     parts.join(" ")
