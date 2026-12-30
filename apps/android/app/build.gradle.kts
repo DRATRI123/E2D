@@ -13,7 +13,7 @@ val signing = Properties().apply {
 
 android {
     namespace = "app.businessos"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = "29.0.14206865"
 
     defaultConfig {

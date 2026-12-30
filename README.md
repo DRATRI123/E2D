@@ -6,7 +6,7 @@ Billing, stock and accounts for small Indian businesses. It works without intern
 
 ## Build
 
-You need Rust 1.100, Java 21, Python 3, and the Android command-line tools with NDK 29.0.14206865, build-tools 36.0.0 and platform 37. Android Studio and Docker are not needed.
+You need Rust 1.100, Java 21, Python 3, and the Android command-line tools with NDK 29.0.14206865, build-tools 36.0.0 and platform 37.1. Android Studio and Docker are not needed.
 
 ```
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android

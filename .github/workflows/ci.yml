@@ -58,7 +58,7 @@ jobs:
           key: android-${{ hashFiles('Cargo.lock') }}
       - name: Android tools
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;36.0.0" "platforms;android-37.0" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;36.0.0" "platforms;android-37.1" > /dev/null
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build the APKs and check 16 KB pages

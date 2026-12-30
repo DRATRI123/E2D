@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,8 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
     var pick by rememberSaveable { mutableStateOf(Pick.Nothing) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    // It belongs to the whole screen: the save area goes away as soon as the bill is saved.
+    val saving = rememberAction()
     val lines = cart.lines.toList()
     // The core works out every amount shown here; the screen adds nothing up itself.
     val preview by rememberLoad(lines, cart.party, cart.discount) {
@@ -60,7 +61,7 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
     }
     Screen(stringResource(R.string.new_bill), onBack, actions = {
         if (lines.isNotEmpty()) TextButton({ clearing = true }) { Text(stringResource(R.string.clear)) }
-    }, bottom = { if (lines.isNotEmpty()) SaveArea(preview, onSaved) }) { pad ->
+    }, bottom = { if (lines.isNotEmpty()) SaveArea(preview, saving, onSaved) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Panel(onClick = { pick = Pick.Customer }) {
@@ -114,7 +115,7 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
 
 @Composable
 private fun BillLinePanel(line: CartLine, total: Long?, onEdit: () -> Unit, onStep: (Long) -> Unit) = Panel(onClick = onEdit) {
-    Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)) {
         AmountRow(line.product.name, total?.let(::rupees) ?: "…")
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Muted("${quantity(line.qty, line.product.unit)} × ${price(line.price)}", Modifier.weight(1f))
@@ -151,10 +152,9 @@ private fun reasonText(code: String): Int = when (code) {
 
 /** Payment choice, the oversell question and the Save button. */
 @Composable
-private fun SaveArea(state: Load<BillPreview?>, onSaved: (String) -> Unit) {
+private fun SaveArea(state: Load<BillPreview?>, action: Action, onSaved: (String) -> Unit) {
     val app = LocalApp.current
     val cart = app.cart
-    val action = rememberAction()
     val preview = (state as? Load.Ready)?.value
     val known = cart.party != null
     // A walk-in buyer normally pays now; a known customer may pay later.
@@ -166,10 +166,7 @@ private fun SaveArea(state: Load<BillPreview?>, onSaved: (String) -> Unit) {
     fun save(oversell: String?) = action.run {
         if (paymentId.isEmpty()) paymentId = app.read { newId() }
         val paid = method?.takeIf { payable > 0 }?.let { Payment(paymentId, it.code, payable, "") }
-        val bill = cart.toBill(paid, oversell)
-        val saved = app.write { finalizeBill(bill) }
-        cart.clear()
-        onSaved(saved.row.id)
+        onSaved(cart.sell(paid, oversell))
     }
     BottomArea {
         ErrorBox(action.error)
@@ -199,5 +196,5 @@ private fun SaveArea(state: Load<BillPreview?>, onSaved: (String) -> Unit) {
             dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.back)) } },
         )
     }
-    LaunchedEffect(preview) { action.error = null }
+    ClearErrorOn(action, preview)
 }

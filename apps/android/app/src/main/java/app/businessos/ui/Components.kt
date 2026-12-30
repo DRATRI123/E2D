@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -67,6 +68,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -208,9 +210,13 @@ fun PickField(label: String, options: List<Choice>, selected: String?, help: Str
             label = { Text(label) },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
             supportingText = help?.let { { Text(it) } },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
         )
-        Box(Modifier.matchParentSize().clickable(onClickLabel = label, role = Role.DropdownList) { open = true })
+        // This layer takes the tap, so it must also carry the name and value for screen readers.
+        Box(
+            Modifier.matchParentSize().clickable(role = Role.DropdownList) { open = true }
+                .semantics { contentDescription = "$label: $current" },
+        )
     }
     if (!open) return
     var query by remember { mutableStateOf("") }
@@ -218,7 +224,8 @@ fun PickField(label: String, options: List<Choice>, selected: String?, help: Str
         Text(label, Modifier.padding(horizontal = 24.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         if (options.size > 12) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp))
         val shown = options.filter { query in it.nameHi || it.nameEn.contains(query.trim(), ignoreCase = true) }
-        LazyColumn(Modifier.imePadding()) {
+        // A long list keeps its height while a search makes it shorter.
+        LazyColumn(Modifier.imePadding().heightIn(min = if (options.size > 12) 480.dp else 0.dp)) {
             items(shown, key = { it.code }) { o ->
                 Row(
                     Modifier.fillMaxWidth().selectable(o.code == selected, role = Role.RadioButton) {
@@ -339,6 +346,10 @@ fun EmptyBox(@DrawableRes icon: Int, title: String, text: String, action: Pair<S
         if (action != null) Button(action.second, Modifier.heightIn(min = 48.dp)) { Text(action.first) }
     }
 }
+
+/** An old error goes away as soon as the user corrects something. */
+@Composable
+fun ClearErrorOn(action: Action, vararg typed: Any?) = LaunchedEffect(*typed) { action.error = null }
 
 /** Shows waiting, error or the loaded value. */
 @Composable

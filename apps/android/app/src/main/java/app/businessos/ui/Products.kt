@@ -15,7 +15,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,6 +125,7 @@ private fun ProductFields(title: String, taxes: List<Choice>, old: Product?, onB
     var stock by rememberSaveable { mutableStateOf("") }
     var cost by rememberSaveable { mutableStateOf(plain(old?.purchasePriceE4 ?: 0, 4)) }
     var low by rememberSaveable { mutableStateOf(plain(old?.lowStockE3 ?: 0, 3)) }
+    ClearErrorOn(action, name, price, includes, tax, mrp, hsn, barcode, stock, cost, low)
     var scanning by remember { mutableStateOf(false) }
     var correcting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -233,5 +233,5 @@ private fun CorrectStock(p: Product, onClose: () -> Unit) {
         },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.close)) } },
     )
-    LaunchedEffect(qty, reason, add) { action.error = null }
+    ClearErrorOn(action, qty, reason, add)
 }

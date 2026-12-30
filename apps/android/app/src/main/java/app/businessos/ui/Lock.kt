@@ -17,22 +17,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import app.businessos.R
 import uniffi.bos_core.CoreException
 
+/** The PIN is kept out of saved screen state and out of the keyboard's word list. */
 @Composable
-private fun PinField(value: String, label: String, onChange: (String) -> Unit) = OutlinedTextField(
-    value = value,
-    onValueChange = { onChange(it.filter(Char::isDigit).take(8)) },
+private fun PinField(state: TextFieldState, label: String) = OutlinedSecureTextField(
+    state = state,
     label = { Text(label) },
-    singleLine = true,
-    visualTransformation = PasswordVisualTransformation(),
+    inputTransformation = { if (length > 8 || !asCharSequence().all(Char::isDigit)) revertAllChanges() },
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
     modifier = Modifier.fillMaxWidth(),
 )
@@ -65,7 +65,7 @@ fun LockScreen() {
     val app = LocalApp.current
     val context = LocalContext.current
     val action = rememberAction()
-    var pin by remember { mutableStateOf("") }
+    val pin = remember { TextFieldState() }
     var finger by remember { mutableStateOf(false) }
     val ask = { askFingerprint(context) { app.unlocked = true } }
     LaunchedEffect(Unit) {
@@ -74,12 +74,12 @@ fun LockScreen() {
     }
     FormScreen(stringResource(R.string.app_name), null) {
         Text(stringResource(R.string.enter_pin), style = MaterialTheme.typography.titleLarge)
-        PinField(pin, stringResource(R.string.pin)) { pin = it }
+        PinField(pin, stringResource(R.string.pin))
         ErrorBox(action.error)
-        MainButton(stringResource(R.string.unlock), action, enabled = pin.length >= 4) {
+        MainButton(stringResource(R.string.unlock), action, enabled = pin.text.length >= 4) {
             action.run {
-                val typed = pin
-                pin = ""
+                val typed = pin.text.toString()
+                pin.clearText()
                 app.read { checkPin(typed) }
                 app.unlocked = true
             }
@@ -93,24 +93,24 @@ fun LockSettings(onBack: () -> Unit) {
     val app = LocalApp.current
     val context = LocalContext.current
     val action = rememberAction()
-    var current by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
+    val current = remember { TextFieldState() }
+    val new = remember { TextFieldState() }
+    val again = remember { TextFieldState() }
     val finger by rememberLoad { read { setting("biometric") } == "1" }
     fun save(pin: String) = action.run {
-        if (pin.isNotEmpty() && pin != again) throw CoreException.Failed("bad_pin", "")
+        if (pin.isNotEmpty() && pin != again.text.toString()) throw CoreException.Failed("bad_pin", "")
         // Unlock first: otherwise the new lock would close this screen at once.
         app.unlocked = true
-        app.write { setPin(current, pin) }
+        app.write { setPin(current.text.toString(), pin) }
         onBack()
     }
     FormScreen(stringResource(R.string.app_lock), onBack) {
         Text(stringResource(R.string.app_lock_text))
-        if (app.hasPin) PinField(current, stringResource(R.string.current_pin)) { current = it }
-        PinField(new, stringResource(R.string.new_pin)) { new = it }
-        PinField(again, stringResource(R.string.new_pin_again)) { again = it }
+        if (app.hasPin) PinField(current, stringResource(R.string.current_pin))
+        PinField(new, stringResource(R.string.new_pin))
+        PinField(again, stringResource(R.string.new_pin_again))
         ErrorBox(action.error)
-        MainButton(stringResource(R.string.save), action, enabled = new.isNotEmpty()) { save(new) }
+        MainButton(stringResource(R.string.save), action, enabled = new.text.isNotEmpty()) { save(new.text.toString()) }
         if (app.hasPin) {
             SecondButton(stringResource(R.string.lock_off), Modifier.fillMaxWidth()) { save("") }
             if (fingerprintReady(context)) SwitchRow(stringResource(R.string.use_fingerprint), (finger as? Load.Ready)?.value == true) { on ->

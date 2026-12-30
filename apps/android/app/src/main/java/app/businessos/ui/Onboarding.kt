@@ -82,6 +82,7 @@ fun Onboarding() {
     val action = rememberAction()
     val myShop = stringResource(R.string.my_shop)
     var b by rememberSaveable(stateSaver = BusinessSaver) { mutableStateOf(EMPTY) }
+    ClearErrorOn(action, b)
     FormScreen(stringResource(R.string.app_name), null, bottom = {
         BottomArea {
             ErrorBox(action.error)
@@ -108,6 +109,7 @@ fun CompanyScreen(onBack: () -> Unit) {
     val app = LocalApp.current
     val action = rememberAction()
     var b by rememberSaveable(stateSaver = BusinessSaver) { mutableStateOf(old) }
+    ClearErrorOn(action, b)
     FormScreen(title, onBack, bottom = {
         BottomArea {
             ErrorBox(action.error)

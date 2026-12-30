@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -113,10 +115,13 @@ private fun Main() {
             }
         },
         floatingActionButton = {
+            val newBill = stringResource(R.string.new_bill)
             if (onTab && route != "more") ExtendedFloatingActionButton(
+                // The library hides the text from screen readers, so the name is given here.
+                modifier = Modifier.semantics { contentDescription = newBill },
                 onClick = { nav.navigate("newbill") },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(stringResource(R.string.new_bill)) },
+                text = { Text(newBill) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )

@@ -135,6 +135,7 @@ fun PartyFields(title: String, old: Party?, startName: String, onBack: () -> Uni
     var gstin by rememberSaveable { mutableStateOf(old?.gstin ?: "") }
     var state by rememberSaveable { mutableStateOf(old?.stateCode) }
     var address by rememberSaveable { mutableStateOf(old?.address ?: "") }
+    ClearErrorOn(action, name, alt, phone, gstin, state, address)
     FormScreen(title, onBack, bottom = {
         BottomArea {
             ErrorBox(action.error)

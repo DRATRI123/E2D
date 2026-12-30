@@ -60,8 +60,16 @@ class Cart(private val app: AppState) {
         save()
     }
 
+    /** Saves the bill and empties the cart, in one step that leaving the screen cannot split. */
+    suspend fun sell(payment: Payment?, oversell: String?): String = app.finish {
+        val bill = toBill(payment, oversell)
+        app.write { finalizeBill(bill) }
+        clear()
+        bill.id
+    }
+
     /** The id stays the same until the bill is saved, so two taps make one bill. */
-    suspend fun toBill(payment: Payment?, oversell: String?): Bill {
+    private suspend fun toBill(payment: Payment?, oversell: String?): Bill {
         if (id.isEmpty()) {
             id = app.read { newId() }
             save()

@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.businessos.device.databaseKey
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.Core
 import uniffi.bos_core.CoreException
@@ -19,6 +22,7 @@ class App : Application() {
 /** The open database and the few things all screens share. Business rules live in [Core]. */
 class AppState(private val app: Context) {
     private var core: Core? = null
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Goes up after every change, so open screens load again. */
     var version by mutableIntStateOf(0)
@@ -51,7 +55,10 @@ class AppState(private val app: Context) {
         return withContext(Dispatchers.IO) { c.block() }
     }
 
-    suspend fun <T> write(block: Core.() -> T): T = read(block).also { refresh() }
+    suspend fun <T> write(block: Core.() -> T): T = finish { read(block).also { refresh() } }
+
+    /** Runs to its end even when the user leaves the screen in the middle. */
+    suspend fun <T> finish(block: suspend () -> T): T = work.async { block() }.await()
 
     private suspend fun refresh() {
         hasPin = read { hasPin() }

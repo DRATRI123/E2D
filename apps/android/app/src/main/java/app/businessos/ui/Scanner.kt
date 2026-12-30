@@ -102,7 +102,11 @@ private fun Camera(onProblem: () -> Unit, onCode: (String) -> Unit) {
         }, main)
         onDispose {
             closed = true
-            if (future.isDone) runCatching { future.get().unbindAll() }
+            if (future.isDone && !future.isCancelled) try {
+                future.get().unbindAll()
+            } catch (_: Exception) {
+                // The camera never started, so there is nothing to stop.
+            }
             worker.shutdown()
         }
     }

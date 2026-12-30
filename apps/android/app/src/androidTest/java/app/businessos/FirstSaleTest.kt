@@ -4,7 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -50,7 +52,8 @@ class FirstSaleTest {
         type(R.string.opening_stock, "10")
         tap(text(R.string.save))
 
-        tap(text(R.string.new_bill))
+        ui.waitUntil(60_000) { ui.onAllNodesWithContentDescription(text(R.string.new_bill)).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription(text(R.string.new_bill)).performClick()
         tap(text(R.string.add_items))
         tap("Triphala Churna")
         val one = ui.activity.resources.getQuantityString(R.plurals.items, 1, 1)
