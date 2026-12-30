@@ -1,0 +1,117 @@
+use bos_compliance_in::{DecisionError, GstinError};
+use bos_documents::NumberError;
+use bos_domain::{CalcError, Date};
+use bos_security::PinError;
+
+/// Every failure a use case can report. The UI translates [`Error::code`].
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("wrong key or damaged database")]
+    CannotOpen,
+    #[error("this data was made by a newer version of the app")]
+    NewerData,
+    #[error("set up the business first")]
+    NoBusiness,
+    #[error("the business is already set up")]
+    AlreadySetUp,
+    #[error("not found: {0}")]
+    NotFound(&'static str),
+    #[error("{0} is needed")]
+    Required(&'static str),
+    #[error("{0} is not valid")]
+    Invalid(&'static str),
+    #[error("phone number is already used by {0}")]
+    PhoneExists(String),
+    #[error("barcode is already used by {0}")]
+    BarcodeExists(String),
+    #[error("price of {0} is above its MRP")]
+    AboveMrp(String),
+    #[error("no tax rate for {category} on {date}")]
+    NoTaxRate { category: String, date: Date },
+    #[error("not enough stock of {name}: {available} left")]
+    NotEnoughStock { name: String, available: String },
+    #[error("the phone date is before the last bill ({0})")]
+    DateBeforeLastBill(Date),
+    #[error("payment is more than the amount due")]
+    PaymentTooLarge,
+    #[error("the bill is cancelled")]
+    BillCancelled,
+    #[error("the bill has payments, so it cannot be cancelled")]
+    BillHasPayments,
+    #[error("wrong PIN; wait {wait_seconds} seconds")]
+    WrongPin { wait_seconds: i64 },
+    #[error(transparent)]
+    Calc(#[from] CalcError),
+    #[error(transparent)]
+    Gstin(#[from] GstinError),
+    #[error(transparent)]
+    Decision(#[from] DecisionError),
+    #[error(transparent)]
+    Number(#[from] NumberError),
+    #[error(transparent)]
+    Pin(#[from] PinError),
+    #[error(transparent)]
+    Unbalanced(#[from] bos_ledger::Unbalanced),
+    #[error("database: {0}")]
+    Db(#[from] rusqlite::Error),
+    #[error("file: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("data: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+impl Error {
+    /// Stable code for translation, with an optional detail to show in the message.
+    pub fn code(&self) -> (&'static str, String) {
+        let none = String::new;
+        match self {
+            Self::CannotOpen => ("cannot_open", none()),
+            Self::NewerData => ("newer_data", none()),
+            Self::NoBusiness => ("no_business", none()),
+            Self::AlreadySetUp => ("already_set_up", none()),
+            Self::NotFound(w) => ("not_found", w.to_string()),
+            Self::Required(w) => ("required", w.to_string()),
+            Self::Invalid(w) => ("invalid", w.to_string()),
+            Self::PhoneExists(n) => ("phone_exists", n.clone()),
+            Self::BarcodeExists(n) => ("barcode_exists", n.clone()),
+            Self::AboveMrp(n) => ("above_mrp", n.clone()),
+            Self::NoTaxRate { .. } => ("no_tax_rate", none()),
+            Self::NotEnoughStock { name, available } => {
+                ("not_enough_stock", format!("{name}: {available}"))
+            }
+            Self::DateBeforeLastBill(d) => ("date_before_last_bill", d.indian()),
+            Self::PaymentTooLarge => ("payment_too_large", none()),
+            Self::BillCancelled => ("bill_cancelled", none()),
+            Self::BillHasPayments => ("bill_has_payments", none()),
+            Self::WrongPin { wait_seconds } => ("wrong_pin", wait_seconds.to_string()),
+            Self::Calc(e) => match e {
+                CalcError::Empty => ("bill_empty", none()),
+                CalcError::BadQuantity(n) => ("bad_quantity", n.to_string()),
+                CalcError::BadPrice(n) => ("bad_price", n.to_string()),
+                CalcError::LineDiscountTooLarge(n) => ("discount_too_large", n.to_string()),
+                CalcError::InvoiceDiscountTooLarge => ("discount_too_large", none()),
+                CalcError::BadRate(_) | CalcError::BadCharge(_) => ("internal", self.to_string()),
+                CalcError::TooLarge => ("amount_too_large", none()),
+            },
+            Self::Gstin(GstinError::Format) => ("gstin_format", none()),
+            Self::Gstin(GstinError::State) => ("gstin_state", none()),
+            Self::Gstin(GstinError::Checksum) => ("gstin_checksum", none()),
+            Self::Decision(DecisionError::SellerStateMissing) => ("seller_state_missing", none()),
+            Self::Decision(DecisionError::CompositionInterState) => {
+                ("composition_inter_state", none())
+            }
+            Self::Pin(PinError::BadPin) => ("bad_pin", none()),
+            Self::Io(_) => ("storage_full_or_blocked", none()),
+            Self::Db(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DiskFull =>
+            {
+                ("storage_full_or_blocked", none())
+            }
+            Self::Number(_) | Self::Pin(_) | Self::Unbalanced(_) | Self::Db(_) | Self::Json(_) => {
+                ("internal", self.to_string())
+            }
+        }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
