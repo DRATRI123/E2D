@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+license = "LicenseRef-Proprietary"
+
+[workspace.dependencies]
+bos-domain = { path = "crates/domain" }
+bos-compliance-in = { path = "crates/compliance_in" }
+bos-ledger = { path = "crates/ledger" }
+bos-inventory = { path = "crates/inventory" }
+bos-documents = { path = "crates/documents" }
+bos-security = { path = "crates/security" }
+bos-storage-sqlite = { path = "crates/storage_sqlite" }
+bos-render = { path = "crates/render" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.27"
+proptest = "1.12.0"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+argon2 = "0.6.0"
+uniffi = "0.33.0"
+krilla = "0.8.2"
+rustybuzz = "0.20.1"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[profile.dev]
+debug = "line-tables-only"
