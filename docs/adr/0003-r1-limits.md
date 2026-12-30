@@ -14,3 +14,6 @@ Status: accepted. Date: 2026-12-30.
 | No INTERNET permission | R1 sends nothing. Android itself enforces it |
 | Bills print English and Hindi letters only | Other Indian scripts need more fonts and checks. They show as "?" until R3 |
 | No backup | It is the main job of R2. R1 says on its first screen that it is for testing |
+| Running balances for stock and accounts | Adding up every ledger line made Home take 1 second with 100,000 bills. `Check my data` compares the balances with the full ledger |
+| An outbox row points to its audit row | The content was stored twice. This made each bill a third smaller on the phone |
+| Generated Kotlin code uses UniFFI's Android and Java 8 settings, and every lint warning stops the build | The default code calls functions that Android 8 does not have |

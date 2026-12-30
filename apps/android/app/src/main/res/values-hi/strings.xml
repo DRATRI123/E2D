@@ -84,6 +84,7 @@
     <string name="phone_optional">फ़ोन नंबर (ज़रूरी नहीं)</string>
     <string name="address_optional">पता (ज़रूरी नहीं)</string>
     <string name="gstin_optional">GSTIN (ज़रूरी नहीं)</string>
+    <string name="gstin_help">GST बिल पर आपका GSTIN होना ज़रूरी है। ग्राहक को बिल देने से पहले इसे भरें।</string>
     <string name="state">राज्य</string>
     <string name="customer_state_help">राज्य से तय होता है कि CGST और SGST लगेगा या IGST। दुकान की बिक्री में खाली छोड़ें।</string>
     <string name="walk_in">दुकान का ग्राहक</string>
@@ -180,7 +181,7 @@
     <string name="lock_off">लॉक बंद करें</string>
     <string name="test_print">टेस्ट प्रिंट</string>
     <string name="test_print_help">ब्लूटूथ रसीद प्रिंटर जाँचें</string>
-    <string name="printer_steps">पहले फ़ोन की ब्लूटूथ सेटिंग में प्रिंटर जोड़ें। इससे एक छोटी टेस्ट लाइन छपेगी। बिल की छपाई R3 वर्शन में आएगी।</string>
+    <string name="printer_steps">पहले फ़ोन की ब्लूटूथ सेटिंग में प्रिंटर जोड़ें। इससे एक छोटी टेस्ट लाइन छपेगी। बिल की छपाई R2 वर्शन में आएगी।</string>
     <string name="allow_bluetooth">ब्लूटूथ की अनुमति दें</string>
     <string name="bluetooth_denied">इस अनुमति के बिना प्रिंटर नहीं मिलेगा। इसे फ़ोन की सेटिंग में दे सकते हैं।</string>
     <string name="bluetooth_off">ब्लूटूथ बंद है या इस फ़ोन में नहीं है।</string>

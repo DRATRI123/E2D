@@ -23,10 +23,15 @@ pub struct Problem {
 }
 
 /// Each query returns the records that break one rule.
-const CHECKS: [(&str, &str); 7] = [
+const CHECKS: [(&str, &str); 8] = [
     ("journal_unbalanced",
      "SELECT e.id FROM journal_entries e LEFT JOIN journal_lines l ON l.entry_id=e.id GROUP BY e.id
       HAVING e.posted=0 OR coalesce(sum(l.debit_paise),0)<>coalesce(sum(l.credit_paise),0) OR count(l.line_no)<2"),
+    ("balance_not_equal_ledger",
+     "SELECT account_id FROM (
+        SELECT account_id,balance_paise v FROM account_balances
+        UNION ALL SELECT account_id,credit_paise-debit_paise FROM journal_lines)
+      GROUP BY account_id HAVING sum(v)<>0"),
     ("stock_not_equal_movements",
      "SELECT product_id FROM (
         SELECT product_id,warehouse_id,qty_e3 q,value_paise v FROM stock_balances
@@ -87,15 +92,16 @@ impl Store {
             |r| r.get(0),
         )?;
         let receivable = self.conn.query_row(
-            "SELECT coalesce(sum(debit_paise-credit_paise),0) FROM journal_lines
-             WHERE account_id=(SELECT id FROM accounts WHERE org_id=?1 AND code=?2)",
+            "SELECT coalesce(sum(b.balance_paise),0) FROM account_balances b
+             JOIN accounts a ON a.id=b.account_id WHERE a.org_id=?1 AND a.code=?2",
             [&c.org, Account::Receivable.code()],
             |r| r.get(0),
         )?;
+        // "+" makes SQLite read the products in file order. By index it was 15 times slower.
         let (products, low_stock) = self.conn.query_row(
             "SELECT count(*), coalesce(sum(p.track_stock=1 AND coalesce(b.qty_e3,0)<=p.low_stock_e3),0)
              FROM products p LEFT JOIN stock_balances b ON b.product_id=p.id AND b.warehouse_id=?2
-             WHERE p.org_id=?1 AND p.archived=0",
+             WHERE +p.org_id=?1 AND p.archived=0",
             [&c.org, &c.warehouse], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(Home {
             sales_today: week[6].1,

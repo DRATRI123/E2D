@@ -180,7 +180,11 @@ fun Field(
 
 @Composable
 fun MoneyField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, help: String? = null) =
-    Field(value, onChange, label, modifier, KeyboardType.Decimal, help = help, prefix = "₹")
+    Field(value, onChange, label, modifier, KeyboardType.Decimal, help = help, prefix = "₹", trailing = {
+        if (value.isNotEmpty()) IconButton({ onChange("") }) {
+            Icon(Icons.Filled.Clear, stringResource(R.string.clear))
+        }
+    })
 
 @Composable
 fun SwitchRow(text: String, on: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {

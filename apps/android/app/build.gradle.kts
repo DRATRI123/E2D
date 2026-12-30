@@ -35,6 +35,8 @@ android {
     }
 
     buildTypes {
+        // Its own id: "app.businessos.test" is the unsigned release, and the test package needs another.
+        debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -63,10 +65,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     lint {
-        error += setOf("MissingTranslation", "ExtraTranslation", "HardcodedText")
+        // Includes calls that do not exist on the oldest phones we support, and missing translations.
+        warningsAsErrors = true
         abortOnError = true
         // Versions are pinned on purpose and raised by hand.
-        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi", "UseKtx")
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

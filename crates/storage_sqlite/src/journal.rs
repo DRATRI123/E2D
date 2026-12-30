@@ -63,6 +63,13 @@ impl Action<'_> {
         self.tx
             .prepare_cached("UPDATE journal_entries SET posted=1 WHERE id=?1")?
             .execute([id])?;
+        self.tx
+            .prepare_cached(
+                "INSERT INTO account_balances
+                 SELECT account_id,sum(debit_paise-credit_paise) FROM journal_lines WHERE entry_id=?1 GROUP BY account_id
+                 ON CONFLICT (account_id) DO UPDATE SET balance_paise=balance_paise+excluded.balance_paise",
+            )?
+            .execute([id])?;
         Ok(())
     }
 }

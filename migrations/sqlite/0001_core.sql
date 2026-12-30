@@ -269,6 +269,12 @@ CREATE TABLE journal_lines (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX journal_lines_account ON journal_lines (account_id, party_id);
 
+-- Fast summary, debit minus credit. Can be rebuilt from journal_lines.
+CREATE TABLE account_balances (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+  balance_paise INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE payments (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id),
@@ -307,17 +313,13 @@ CREATE TABLE audit_logs (
 CREATE INDEX audit_by_entity ON audit_logs (entity, entity_id);
 
 -- One row per change, written in the same transaction. seq gives the sending order.
+-- The content of the event is its audit row, so it is stored once.
 CREATE TABLE sync_outbox (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  event_id TEXT NOT NULL UNIQUE,
+  event_id TEXT NOT NULL UNIQUE REFERENCES audit_logs(id),
   org_id TEXT NOT NULL,
   branch_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  schema_version INTEGER NOT NULL,
-  kind TEXT NOT NULL,
-  entity_id TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  created_ms INTEGER NOT NULL
+  schema_version INTEGER NOT NULL
 ) STRICT;
 
 -- Posted records can never be changed or removed.

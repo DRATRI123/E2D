@@ -6,7 +6,7 @@ use common::*;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
-const TABLES: [&str; 11] = [
+const TABLES: [&str; 12] = [
     "number_series",
     "documents",
     "document_items",
@@ -14,6 +14,7 @@ const TABLES: [&str; 11] = [
     "inventory_movements",
     "journal_entries",
     "journal_lines",
+    "account_balances",
     "payments",
     "payment_allocations",
     "audit_logs",
@@ -302,4 +303,38 @@ fn scenario_12_ten_thousand_random_actions() {
         .unwrap();
     assert_eq!(total, 0);
     x.assert_sound();
+}
+
+#[test]
+fn check_my_data_finds_damage() {
+    let mut x = shop("regular");
+    let p = x.product("Neem", 50, 30, 5, "GST5");
+    let mut b = x.bill(None, &[(&p, 1, 50)]);
+    b.payment = Some(cash(&x.s, 50));
+    x.s.finalize_bill(&b).unwrap();
+    assert_eq!(x.s.check_data().unwrap(), []);
+    for (damage, repair) in [
+        (
+            "UPDATE stock_balances SET qty_e3=qty_e3+1",
+            "UPDATE stock_balances SET qty_e3=qty_e3-1",
+        ),
+        (
+            "UPDATE stock_balances SET value_paise=value_paise+1",
+            "UPDATE stock_balances SET value_paise=value_paise-1",
+        ),
+        (
+            "UPDATE account_balances SET balance_paise=balance_paise+1",
+            "UPDATE account_balances SET balance_paise=balance_paise-1",
+        ),
+        (
+            "UPDATE document_status SET paid_paise=paid_paise+1",
+            "UPDATE document_status SET paid_paise=paid_paise-1",
+        ),
+    ] {
+        let c = x.raw();
+        c.execute_batch(damage).unwrap();
+        assert!(!x.s.check_data().unwrap().is_empty(), "missed: {damage}");
+        c.execute_batch(repair).unwrap();
+        assert_eq!(x.s.check_data().unwrap(), []);
+    }
 }

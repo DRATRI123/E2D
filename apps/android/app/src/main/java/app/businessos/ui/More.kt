@@ -20,18 +20,20 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.businessos.BuildConfig
@@ -69,7 +71,7 @@ fun MoreScreen(open: (String) -> Unit) {
                 stringResource(R.string.app_lock), stringResource(if (app.hasPin) R.string.on else R.string.off),
                 Icons.Filled.Lock,
             ) { open("lock") }
-            MenuRow(stringResource(R.string.test_print), stringResource(R.string.test_print_help), Icons.Filled.Share) { open("printer") }
+            MenuRow(stringResource(R.string.test_print), stringResource(R.string.test_print_help), ImageVector.vectorResource(R.drawable.ic_bill)) { open("printer") }
             MenuRow(stringResource(R.string.check_data), stringResource(R.string.check_data_help), Icons.Filled.CheckCircle) { open("check") }
             MenuRow(stringResource(R.string.about), icon = Icons.Filled.Info) { open("about") }
             Setting(stringResource(R.string.app_language)) { LanguageChips() }
@@ -116,7 +118,7 @@ fun PrinterScreen(onBack: () -> Unit) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(allowed()) }
     var asked by remember { mutableStateOf(false) }
-    var look by remember { mutableStateOf(0) }
+    var look by remember { mutableIntStateOf(0) }
     var sent by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it

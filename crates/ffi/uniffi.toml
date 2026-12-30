@@ -1,0 +1,4 @@
+# The app runs from Android 8.0. Without these two, the bindings call functions that only newer versions have.
+[bindings.kotlin]
+android = true
+java_8_compatible = true

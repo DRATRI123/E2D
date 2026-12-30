@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -259,7 +260,7 @@ private fun CancelBill(id: String, onClose: () -> Unit) {
 @Composable
 fun PdfScreen(id: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val width = context.resources.displayMetrics.widthPixels.coerceIn(720, 1440)
+    val width = LocalResources.current.displayMetrics.widthPixels.coerceIn(720, 1440)
     val state by rememberLoad(id) {
         val number = read { bill(id) }.row.number
         val file = billFile(context, id, number)

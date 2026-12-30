@@ -72,7 +72,7 @@ private fun BusinessFields(b: Business, full: Boolean, onChange: (Business) -> U
     // The typed GSTIN also fills the state, and both callbacks come from one key press.
     var latest = b
     if (b.registration != "unregistered") GstinAndState(
-        b.gstin, { latest = latest.copy(gstin = it); onChange(latest) }, b.stateCode,
+        b.gstin, { latest = latest.copy(gstin = it); onChange(latest) }, b.stateCode, stringResource(R.string.gstin_help),
     ) { latest = latest.copy(stateCode = it); onChange(latest) }
 }
 

@@ -160,7 +160,7 @@ fun PartyFields(title: String, old: Party?, startName: String, onBack: () -> Uni
 
 /** The first two digits of a GSTIN are the state, so the state is filled in from it. */
 @Composable
-fun GstinAndState(gstin: String, onGstin: (String) -> Unit, state: String?, onState: (String) -> Unit) {
+fun GstinAndState(gstin: String, onGstin: (String) -> Unit, state: String?, help: String? = null, onState: (String) -> Unit) {
     val all = androidx.compose.runtime.remember { states() }
     Field(
         gstin,
@@ -169,7 +169,7 @@ fun GstinAndState(gstin: String, onGstin: (String) -> Unit, state: String?, onSt
             onGstin(g)
             all.find { s -> g.length >= 2 && s.code == g.take(2) }?.let { s -> onState(s.code) }
         },
-        stringResource(R.string.gstin_optional), caps = KeyboardCapitalization.Characters,
+        stringResource(R.string.gstin_optional), caps = KeyboardCapitalization.Characters, help = help,
     )
     PickField(stringResource(R.string.state), all, state, onPick = onState)
 }

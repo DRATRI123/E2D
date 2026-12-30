@@ -298,6 +298,7 @@ dependencies = [
  "bos-domain",
  "bos-inventory",
  "bos-ledger",
+ "bos-render",
  "bos-security",
  "rusqlite",
  "serde",

@@ -227,12 +227,18 @@ impl Store {
         limit: u32,
     ) -> Result<Vec<BillRow>> {
         let c = self.context()?;
-        let mut st = self.conn.prepare_cached(
+        // "+" stops SQLite from choosing the date index and then sorting every bill.
+        let one_party = if party.is_some() {
+            "d.party_id=?2"
+        } else {
+            "?2 IS NULL"
+        };
+        let mut st = self.conn.prepare_cached(&format!(
             "SELECT d.id,d.number,d.doc_date,d.buyer_name,d.payable_paise,s.paid_paise,s.cancelled_ms IS NOT NULL
-             FROM documents d JOIN document_status s ON s.document_id=d.id
-             WHERE d.org_id=?1 AND (?2 IS NULL OR d.party_id=?2) AND (?3 IS NULL OR d.id<?3)
-             ORDER BY d.id DESC LIMIT ?4",
-        )?;
+             FROM documents d CROSS JOIN document_status s ON s.document_id=d.id
+             WHERE +d.org_id=?1 AND {one_party} AND d.id<coalesce(?3,'~')
+             ORDER BY d.id DESC LIMIT ?4"
+        ))?;
         let rows = st.query_map(params![c.org, party, after, limit], bill_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

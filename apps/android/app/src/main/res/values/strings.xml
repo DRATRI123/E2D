@@ -85,6 +85,7 @@
     <string name="phone_optional">Phone number (optional)</string>
     <string name="address_optional">Address (optional)</string>
     <string name="gstin_optional">GSTIN (optional)</string>
+    <string name="gstin_help">A GST bill must show your GSTIN. Add it before you give a bill to a customer.</string>
     <string name="state">State</string>
     <string name="customer_state_help">The state decides whether CGST and SGST or IGST is used. Leave it empty for sales at your shop.</string>
     <string name="walk_in">Walk-in customer</string>
@@ -181,7 +182,7 @@
     <string name="lock_off">Turn the lock off</string>
     <string name="test_print">Test print</string>
     <string name="test_print_help">Check your Bluetooth receipt printer</string>
-    <string name="printer_steps">First pair the printer in the phone’s Bluetooth settings. This prints one short test line. Printing of bills comes in version R3.</string>
+    <string name="printer_steps">First pair the printer in the phone’s Bluetooth settings. This prints one short test line. Printing of bills comes in version R2.</string>
     <string name="allow_bluetooth">Allow Bluetooth</string>
     <string name="bluetooth_denied">Without this permission the printer cannot be found. You can allow it in the phone settings.</string>
     <string name="bluetooth_off">Bluetooth is off or missing on this phone.</string>

@@ -3,7 +3,6 @@
 mod common;
 
 use bos_render::{Language, bill_pdf};
-use bos_storage_sqlite::*;
 use common::*;
 use std::hint::black_box;
 use std::time::Instant;

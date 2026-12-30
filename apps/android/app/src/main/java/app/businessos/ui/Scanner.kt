@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -85,9 +86,9 @@ private fun Camera(onProblem: () -> Unit, onCode: (String) -> Unit) {
             try {
                 val preview = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().build()
-                val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.TRY_HARDER to true)) }
+                val reader = BarcodeReader()
                 analysis.setAnalyzer(worker) { image ->
-                    val code = image.use { read(reader, it) } ?: return@setAnalyzer
+                    val code = image.use(reader::read) ?: return@setAnalyzer
                     main.execute {
                         if (!closed) {
                             closed = true
@@ -110,27 +111,36 @@ private fun Camera(onProblem: () -> Unit, onCode: (String) -> Unit) {
             worker.shutdown()
         }
     }
-    AndroidView({ view }, Modifier.fillMaxWidth().height(280.dp))
+    // The camera picture is larger than its box. Without the clip it covers the texts.
+    AndroidView({ view }, Modifier.fillMaxWidth().height(280.dp).clipToBounds())
 }
 
-private fun read(reader: MultiFormatReader, image: ImageProxy): String? {
-    val plane = image.planes[0]
-    val bytes = ByteArray(plane.buffer.remaining()).also(plane.buffer::get)
-    val source = PlanarYUVLuminanceSource(bytes, plane.rowStride, image.height, 0, 0, image.width, image.height, false)
-    // A phone held upright gives a sideways picture, so both directions are tried.
-    return decode(reader, source) ?: decode(reader, turn(bytes, plane.rowStride, image.width, image.height))
-}
+/** Finds a barcode or QR code in the brightness part of a camera picture. */
+class BarcodeReader {
+    private val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.TRY_HARDER to true)) }
 
-private fun turn(b: ByteArray, stride: Int, width: Int, height: Int): PlanarYUVLuminanceSource {
-    val out = ByteArray(width * height)
-    for (y in 0 until height) for (x in 0 until width) out[x * height + height - 1 - y] = b[y * stride + x]
-    return PlanarYUVLuminanceSource(out, height, width, 0, 0, height, width, false)
-}
+    fun read(image: ImageProxy): String? {
+        val plane = image.planes[0]
+        val bytes = ByteArray(plane.buffer.remaining()).also(plane.buffer::get)
+        return read(bytes, plane.rowStride, image.width, image.height)
+    }
 
-private fun decode(reader: MultiFormatReader, source: PlanarYUVLuminanceSource): String? = try {
-    reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
-} catch (_: NotFoundException) {
-    null
-} finally {
-    reader.reset()
+    /** A phone held upright gives a sideways picture, so both directions are tried. */
+    fun read(bytes: ByteArray, stride: Int, width: Int, height: Int): String? =
+        decode(PlanarYUVLuminanceSource(bytes, stride, height, 0, 0, width, height, false))
+            ?: decode(turn(bytes, stride, width, height))
+
+    private fun turn(b: ByteArray, stride: Int, width: Int, height: Int): PlanarYUVLuminanceSource {
+        val out = ByteArray(width * height)
+        for (y in 0 until height) for (x in 0 until width) out[x * height + height - 1 - y] = b[y * stride + x]
+        return PlanarYUVLuminanceSource(out, height, width, 0, 0, height, width, false)
+    }
+
+    private fun decode(source: PlanarYUVLuminanceSource): String? = try {
+        reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
+    } catch (_: NotFoundException) {
+        null
+    } finally {
+        reader.reset()
+    }
 }

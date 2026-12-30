@@ -10,7 +10,7 @@ pub trait Env: Send {
     fn random(&self) -> [u8; 16];
 }
 
-/// Version of the event payloads in the outbox.
+/// Version of the event content, which is the JSON in the audit row.
 const EVENT_SCHEMA: i64 = 1;
 
 const MIGRATIONS: [(&str, &str); 1] = [(
@@ -47,9 +47,9 @@ impl Store {
             r.get::<_, i64>(0)
         })
         .map_err(|_| Error::CannotOpen)?;
-        // FULL: a saved bill survives a dead battery.
+        // FULL: a saved bill survives a dead battery. The cache is 16 MB, so pages are decrypted less often.
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA cache_size=-16000;",
         )?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.set_prepared_statement_cache_capacity(64);
@@ -122,11 +122,11 @@ impl Action<'_> {
     /// Writes the change log entry and the outbox event for one change.
     pub fn record(&self, kind: &str, id: &str, change: Change) -> Result<()> {
         let entity = kind.split('.').next().unwrap_or(kind);
-        let after = change.after.to_string();
+        let event = self.id();
         self.tx
             .prepare_cached("INSERT INTO audit_logs VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)")?
             .execute(params![
-                self.id(),
+                event,
                 self.ctx.org,
                 self.ctx.user,
                 self.ctx.device,
@@ -134,18 +134,15 @@ impl Action<'_> {
                 entity,
                 id,
                 change.before.map(|b| b.to_string()),
-                after,
+                change.after.to_string(),
                 change.reason,
                 self.now
             ])?;
-        self.tx.prepare_cached(
-            "INSERT INTO sync_outbox (event_id, org_id, branch_id, device_id, schema_version, kind,
-             entity_id, payload_json, created_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        )?
-        .execute(params![
-            self.id(), self.ctx.org, self.ctx.branch, self.ctx.device, EVENT_SCHEMA, kind, id,
-            after, self.now
-        ])?;
+        self.tx
+            .prepare_cached(
+                "INSERT INTO sync_outbox (event_id,org_id,branch_id,schema_version) VALUES (?1,?2,?3,?4)",
+            )?
+            .execute(params![event, self.ctx.org, self.ctx.branch, EVENT_SCHEMA])?;
         Ok(())
     }
 }

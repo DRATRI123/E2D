@@ -10,6 +10,7 @@
 2. What may change after a bill is final (paid amount, cancelled) is in its own table.
 3. A summary table can always be rebuilt from the records behind it. `Check my data` compares them.
 4. One transaction writes the change, the journal, the stock, the audit row and the outbox row.
+   The outbox row points to the audit row, which holds the content, so a change is stored once.
 5. Lists use the last row seen, not page numbers, so row 100,000 is as quick as row 1.
 
 ## Outline for later releases
