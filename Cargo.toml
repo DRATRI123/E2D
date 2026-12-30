@@ -24,6 +24,7 @@ proptest = "1.12.0"
 rusqlite = { version = "0.44.0", default-features = false, features = ["cache", "bundled-sqlcipher-vendored-openssl"] }
 argon2 = "0.6.0"
 uniffi = "0.33.0"
+getrandom = "0.4"
 krilla = { version = "0.8.2", default-features = false }
 rustybuzz = "0.20.1"
 
