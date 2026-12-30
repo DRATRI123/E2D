@@ -1,0 +1,12 @@
+[package]
+name = "bos-inventory"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bos-domain.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "checked_on": "2026-12-30",
+  "note": "effective_to is the last day the rate applies. Confirm the rate for each exact HSN with an accountant.",
+  "categories": [
+    { "code": "GST5", "name_en": "GST 5%", "name_hi": "जीएसटी 5%", "exempt": false, "rules": [
+      { "rate_bp": 500, "from": "2017-07-01", "to": null, "source": "CGST Rate Notification 1/2017; retained by the 56th GST Council, Sept 2025" } ] },
+    { "code": "MEDICINE", "name_en": "Medicines, Ayurvedic medicines (5%)", "name_hi": "दवाइयाँ, आयुर्वेदिक दवाइयाँ (5%)", "exempt": false, "rules": [
+      { "rate_bp": 1200, "from": "2017-07-01", "to": "2025-09-21", "source": "CGST Rate Notification 1/2017, HSN 3003/3004" },
+      { "rate_bp": 500, "from": "2025-09-22", "to": null, "source": "56th GST Council, Sept 2025, HSN 3003/3004" } ] },
+    { "code": "GST18", "name_en": "GST 18%", "name_hi": "जीएसटी 18%", "exempt": false, "rules": [
+      { "rate_bp": 1800, "from": "2017-07-01", "to": null, "source": "CGST Rate Notification 1/2017; retained by the 56th GST Council, Sept 2025" } ] },
+    { "code": "GST40", "name_en": "GST 40%", "name_hi": "जीएसटी 40%", "exempt": false, "rules": [
+      { "rate_bp": 4000, "from": "2025-09-22", "to": null, "source": "56th GST Council, Sept 2025" } ] },
+    { "code": "GST3", "name_en": "Gold, silver, jewellery (3%)", "name_hi": "सोना, चाँदी, गहने (3%)", "exempt": false, "rules": [
+      { "rate_bp": 300, "from": "2017-07-01", "to": null, "source": "CGST Rate Notification 1/2017, chapter 71" } ] },
+    { "code": "NIL", "name_en": "Nil rated (0%)", "name_hi": "शून्य दर (0%)", "exempt": true, "rules": [
+      { "rate_bp": 0, "from": "2017-07-01", "to": null, "source": "CGST Rate Notification 2/2017" } ] },
+    { "code": "EXEMPT", "name_en": "Exempt / no GST", "name_hi": "छूट / जीएसटी नहीं", "exempt": true, "rules": [
+      { "rate_bp": 0, "from": "2017-07-01", "to": null, "source": "CGST Rate Notification 2/2017" } ] },
+    { "code": "GST12", "name_en": "Old 12% (ended 21-09-2025)", "name_hi": "पुराना 12% (21-09-2025 तक)", "exempt": false, "rules": [
+      { "rate_bp": 1200, "from": "2017-07-01", "to": "2025-09-21", "source": "CGST Rate Notification 1/2017" } ] },
+    { "code": "GST28", "name_en": "Old 28% (ended 21-09-2025)", "name_hi": "पुराना 28% (21-09-2025 तक)", "exempt": false, "rules": [
+      { "rate_bp": 2800, "from": "2017-07-01", "to": "2025-09-21", "source": "CGST Rate Notification 1/2017" } ] }
+  ]
+}
