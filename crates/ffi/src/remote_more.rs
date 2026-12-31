@@ -193,7 +193,7 @@ pub struct VoucherRow {
     pub id: String,
     /// journal, contra, opening, shift or year_close
     pub kind: String,
-    pub number: i64,
+    pub number: String,
     pub date: Date,
     pub notes: String,
     pub cancelled: bool,

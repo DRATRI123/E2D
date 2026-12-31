@@ -2,7 +2,7 @@
 //! summaries (stock, batches, cost layers) equal to it.
 use crate::billing::Part;
 use crate::catalog::ProductRow;
-use crate::db::Action;
+use crate::db::{Action, fixed_id};
 use crate::journal::Source;
 use crate::{Error, Result};
 use bos_domain::{Date, Paise, Price, Qty, format, proportion};
@@ -270,7 +270,7 @@ impl Action<'_> {
         let mut st = self.tx.prepare_cached(
             "SELECT b.id,v.qty_e3,b.blocked,b.expires_on IS NOT NULL AND b.expires_on<?3,b.batch_no
              FROM batches b CROSS JOIN batch_balances v ON v.batch_id=b.id AND v.warehouse_id=?2
-             WHERE b.product_id=?1 AND v.qty_e3>0 ORDER BY b.expires_on IS NULL,b.expires_on,b.id",
+             WHERE b.product_id=?1 AND v.qty_e3>0 ORDER BY b.expires_on IS NULL,b.expires_on,b.rowid",
         )?;
         let rows = st
             .query_map([p.id.as_str(), warehouse, &today], |r| {
@@ -381,7 +381,7 @@ impl Action<'_> {
         if p.tracking == "expiry" && b.expires_on.is_none() {
             return Err(Error::Required("expiry"));
         }
-        let id = self.id();
+        let id = fixed_id(&["batch", &p.id, &no]);
         self.tx.execute(
             "INSERT INTO batches (id,org_id,product_id,batch_no,made_on,expires_on,mrp_paise,updated_ms)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
@@ -397,7 +397,7 @@ impl Action<'_> {
                 JOIN item_batches x ON x.item_id=l.to_item_id AND x.batch_id=b.batch_id
                 JOIN document_items t ON t.id=l.to_item_id JOIN document_status s ON s.document_id=t.document_id
                 WHERE l.from_item_id=b.item_id AND l.relation=?2 AND s.cancelled_ms IS NULL),0)
-             FROM item_batches b WHERE b.item_id=?1 ORDER BY b.expires_on IS NULL,b.expires_on,b.batch_id",
+             FROM item_batches b WHERE b.item_id=?1 ORDER BY b.expires_on IS NULL,b.expires_on,(SELECT rowid FROM batches WHERE id=b.batch_id)",
         )?;
         let rows = st
             .query_map([item, relation], |r| {
@@ -536,7 +536,7 @@ impl Action<'_> {
                     id
                 }
                 None => {
-                    let id = self.id();
+                    let id = fixed_id(&["serial", &p.id, no]);
                     self.tx.execute(
                         "INSERT INTO serials VALUES (?1,?2,?3,?4,?5)",
                         [&id, &self.ctx.org, &p.id, no, warehouse],

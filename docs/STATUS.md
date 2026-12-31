@@ -94,6 +94,13 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Check my data | Testing | Finds 4 kinds of damaged totals in a test | Takes about 8 seconds with 100,000 bills on a computer, longer on a phone. See [benchmarks](benchmarks.md) |
 | Outbox and audit row for every action | Testing | Storage tests | Nothing is sent until R4 |
 
-## Not in R3
+## R4: server, sync and team
 
-Server, sync, staff and online backup (R4). Reminders by message (R5, R6). The app shows none of these.
+| Feature | Status | Test evidence | Known limits |
+|---|---|---|---|
+| Every change is recorded for sending, a second device gets the same business from these records | Testing | `mirror.rs`: two random shops with 1,700 steps each, every table and total compared | Not in the app yet |
+| Take back a change that the server refused | Testing | `mirror.rs`: after taking back, every table is as before | Not in the app yet |
+| Roles, rights and hidden cost: the rules | In development | `bos-sync` tests | Not in the app yet |
+| Server, sign-in, approvals, conflicts, online backup, desktop app | In development | | |
+
+Reminders by message come later (R5, R6). The app shows none of these until they work.

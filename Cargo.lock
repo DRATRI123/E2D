@@ -336,11 +336,21 @@ dependencies = [
  "bos-render",
  "bos-reports",
  "bos-security",
+ "bos-sync",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
+]
+
+[[package]]
+name = "bos-sync"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -47,7 +47,7 @@ fn scenario_1_invoice_changes_stock_ledger_and_dues_once() {
         ]
     );
     let events: Vec<String> = raw
-        .prepare("SELECT a.action FROM sync_outbox o JOIN audit_logs a ON a.id=o.event_id ORDER BY o.seq")
+        .prepare("SELECT action FROM audit_logs ORDER BY rowid")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()

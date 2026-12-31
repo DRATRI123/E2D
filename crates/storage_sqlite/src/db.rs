@@ -1,7 +1,10 @@
-use crate::{Error, Result, setup::load_context};
+use crate::{Error, Result, capture, setup::load_context};
 use bos_domain::{Date, new_id};
+use bos_sync::access::Access;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params, types::ValueRef};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 /// Clock and randomness come from outside, so tests can control them.
@@ -10,10 +13,7 @@ pub trait Env: Send {
     fn random(&self) -> [u8; 16];
 }
 
-/// Version of the event content, which is the JSON in the audit row.
-const EVENT_SCHEMA: i64 = 1;
-
-const MIGRATIONS: [(&str, &str); 3] = [
+const MIGRATIONS: [(&str, &str); 4] = [
     (
         "0001_core",
         include_str!("../../../migrations/sqlite/0001_core.sql"),
@@ -25,6 +25,10 @@ const MIGRATIONS: [(&str, &str); 3] = [
     (
         "0003_purchases_books",
         include_str!("../../../migrations/sqlite/0003_purchases_books.sql"),
+    ),
+    (
+        "0004_team_sync",
+        include_str!("../../../migrations/sqlite/0004_team_sync.sql"),
     ),
 ];
 
@@ -39,6 +43,10 @@ pub(crate) struct Context {
     pub series: String,
     pub user: String,
     pub tz_offset_min: i32,
+    /// What the signed-in person may do. Without a server everything.
+    pub access: Access,
+    /// The business is on a server, so every change is recorded for it.
+    pub linked: bool,
 }
 
 pub struct Store {
@@ -68,6 +76,7 @@ impl Store {
             ctx: None,
         };
         store.load_tax_data()?;
+        capture::prepare(&store.conn)?;
         store.ctx = load_context(&store.conn)?;
         store.update_chart()?;
         Ok(store)
@@ -91,22 +100,26 @@ impl Store {
 
     /// Runs one business action in one transaction.
     pub(crate) fn action<T>(&mut self, run: impl FnOnce(&Action) -> Result<T>) -> Result<T> {
-        let ctx = self.context()?;
-        let today = self.today();
-        let now = self.env.now_ms();
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let action = Action {
-            tx,
+        self.act(run)
+    }
+
+    /// The same for functions that only read otherwise, such as opening a prescription, which is logged.
+    pub(crate) fn act<T>(&self, run: impl FnOnce(&Action) -> Result<T>) -> Result<T> {
+        let action = self.begin(self.context()?)?;
+        let out = run(&action)?;
+        action.commit()?;
+        Ok(out)
+    }
+
+    pub(crate) fn begin(&self, ctx: Context) -> Result<Action<'_>> {
+        Ok(Action {
+            tx: Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?,
             env: self.env.as_ref(),
             ctx,
-            now,
-            today,
-        };
-        let out = run(&action)?;
-        action.tx.commit()?;
-        Ok(out)
+            now: self.env.now_ms(),
+            today: self.today(),
+            said: RefCell::new(None),
+        })
     }
 }
 
@@ -129,6 +142,25 @@ pub(crate) fn make_id(env: &dyn Env) -> String {
     new_id(env.now_ms(), env.random()[..10].try_into().unwrap())
 }
 
+/// An id that is the same on every device for the same thing, such as a batch number of a product.
+/// Two devices without internet that enter it both then mean one record.
+pub(crate) fn fixed_id(parts: &[&str]) -> String {
+    let mut b: [u8; 16] = Sha256::digest(parts.join("\u{1f}"))[..16]
+        .try_into()
+        .unwrap();
+    b[6] = (b[6] & 0x0F) | 0x80; // version 8: made from own data
+    b[8] = (b[8] & 0x3F) | 0x80;
+    let h = hex(&b);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
+}
+
 /// An open transaction with everything needed to write records.
 pub(crate) struct Action<'a> {
     pub tx: Transaction<'a>,
@@ -136,6 +168,8 @@ pub(crate) struct Action<'a> {
     pub ctx: Context,
     pub now: i64,
     pub today: Date,
+    /// Name, record and reason of the last entry in the change log: the action as a whole.
+    pub said: RefCell<Option<(String, String, String)>>,
 }
 
 impl Action<'_> {
@@ -143,14 +177,22 @@ impl Action<'_> {
         make_id(self.env)
     }
 
-    /// Writes the change log entry and the outbox event for one change.
+    /// Commits, after checking the rights and recording the changed rows for the server.
+    pub fn commit(self) -> Result<()> {
+        if self.ctx.linked {
+            self.queue_changes()?;
+        }
+        Ok(self.tx.commit()?)
+    }
+
+    /// Writes the change log entry. A new bill or payment is its own record and never changes,
+    /// so `after` may stay empty for it.
     pub fn record(&self, kind: &str, id: &str, change: Change) -> Result<()> {
         let entity = kind.split('.').next().unwrap_or(kind);
-        let event = self.id();
         self.tx
             .prepare_cached("INSERT INTO audit_logs VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)")?
             .execute(params![
-                event,
+                self.id(),
                 self.ctx.org,
                 self.ctx.user,
                 self.ctx.device,
@@ -158,15 +200,11 @@ impl Action<'_> {
                 entity,
                 id,
                 change.before.map(|b| b.to_string()),
-                change.after.to_string(),
+                (!change.after.is_null()).then(|| change.after.to_string()),
                 change.reason,
                 self.now
             ])?;
-        self.tx
-            .prepare_cached(
-                "INSERT INTO sync_outbox (event_id,org_id,branch_id,schema_version) VALUES (?1,?2,?3,?4)",
-            )?
-            .execute(params![event, self.ctx.org, self.ctx.branch, EVENT_SCHEMA])?;
+        *self.said.borrow_mut() = Some((kind.into(), id.into(), change.reason.into()));
         Ok(())
     }
 }
@@ -178,7 +216,7 @@ pub(crate) struct Change<'a> {
     pub reason: &'a str,
 }
 
-/// All matching rows of a table as JSON, for the change log and the outbox.
+/// All matching rows of a table as JSON, for the change log.
 pub(crate) fn rows_json(conn: &Connection, table: &str, column: &str, id: &str) -> Result<Value> {
     let mut st = conn.prepare_cached(&format!("SELECT * FROM {table} WHERE {column} = ?1"))?;
     let names: Vec<String> = st.column_names().map(String::from).collect();

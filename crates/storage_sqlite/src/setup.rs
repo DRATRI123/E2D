@@ -1,7 +1,9 @@
-use crate::db::{Action, Change, Context, rows_json};
+use crate::capture::is_linked;
+use crate::db::{Action, Change, Context, fixed_id, rows_json};
 use crate::{Error, Result, Store};
 use bos_compliance_in::{Registration, TAX_DATA, check_gstin, state};
 use bos_ledger::{BOOK_HEADS, CHART, EXPENSE_HEADS};
+use bos_sync::access::Access;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 
@@ -106,16 +108,26 @@ pub(crate) fn clean_phone(s: &str) -> Result<String> {
 }
 
 pub(crate) fn load_context(conn: &Connection) -> Result<Option<Context>> {
+    let linked = is_linked(conn)?;
+    // A half-loaded copy is not a business to work with.
+    if linked && crate::link::text(conn, "load")?.as_deref() == Some("loading") {
+        return Ok(None);
+    }
+    let row = |t: Option<String>| t.and_then(|t| serde_json::from_str::<bos_sync::Row>(&t).ok());
     Ok(conn
         .query_row(
-            "SELECT o.id, b.id, b.gst_registration_id, w.id, d.id, d.series, u.id, o.tz_offset_min
+            "SELECT o.id, b.id, b.gst_registration_id, w.id, d.id, d.series, u.id, o.tz_offset_min,
+                    json_object('id',u.id,'role',u.role,'scope',u.scope,'branch_id',u.branch_id),
+                    (SELECT json_object('rights_json',c.rights_json,'limits_json',c.limits_json)
+                     FROM custom_roles c WHERE c.id=u.custom_role_id AND u.role='custom')
              FROM organizations o
              JOIN local_settings s ON s.key = 'device_id'
              JOIN devices d ON d.id = s.value AND d.org_id = o.id
              JOIN branches b ON b.id = d.branch_id
              JOIN warehouses w ON w.branch_id = b.id
              JOIN users u ON u.org_id = o.id
-             ORDER BY w.id IS NOT (SELECT value FROM local_settings WHERE key='warehouse_id'), w.id, u.id LIMIT 1",
+             ORDER BY u.id IS NOT (SELECT value FROM sync_state WHERE key='user'),
+                      w.id IS NOT (SELECT value FROM local_settings WHERE key='warehouse_id'), w.id, u.id LIMIT 1",
             [],
             |r| {
                 Ok(Context {
@@ -127,6 +139,11 @@ pub(crate) fn load_context(conn: &Connection) -> Result<Option<Context>> {
                     series: r.get(5)?,
                     user: r.get(6)?,
                     tz_offset_min: r.get(7)?,
+                    access: match (linked, row(r.get(8)?)) {
+                        (true, Some(user)) => Access::from_rows(&user, row(r.get(9)?).as_ref()),
+                        _ => Access::everything(),
+                    },
+                    linked,
                 })
             },
         )
@@ -179,6 +196,8 @@ impl Store {
             series: "A1".into(),
             user: self.new_id(),
             tz_offset_min: 330,
+            access: Access::everything(),
+            linked: false,
         };
         self.ctx = Some(ctx.clone());
         let done = self.action(|a| {
@@ -202,11 +221,11 @@ impl Store {
                 params![ctx.warehouse, ctx.org, ctx.branch],
             )?;
             t.execute(
-                "INSERT INTO devices VALUES (?1,?2,?3,'Phone 1',?4)",
+                "INSERT INTO devices (id,org_id,branch_id,name,series) VALUES (?1,?2,?3,'Phone 1',?4)",
                 params![ctx.device, ctx.org, ctx.branch, ctx.series],
             )?;
             t.execute(
-                "INSERT INTO users VALUES (?1,?2,'Owner','owner')",
+                "INSERT INTO users (id,org_id,name,role) VALUES (?1,?2,'Owner','owner')",
                 params![ctx.user, ctx.org],
             )?;
             a.add_missing_accounts()?;
@@ -333,6 +352,7 @@ impl Store {
     /// From now on this phone makes bills and moves stock for that place.
     pub fn switch_branch(&mut self, id: &str) -> Result<()> {
         self.action(|a| {
+            let before = json!({ "devices": rows_json(&a.tx, "devices", "id", &a.ctx.device)? });
             let n = a.tx.execute(
                 "UPDATE devices SET branch_id=?2 WHERE id=?1 AND EXISTS (SELECT 1 FROM branches WHERE id=?2 AND org_id=?3)",
                 params![a.ctx.device, id, a.ctx.org],
@@ -341,7 +361,7 @@ impl Store {
                 return Err(Error::NotFound("branch"));
             }
             let after = json!({ "devices": rows_json(&a.tx, "devices", "id", &a.ctx.device)? });
-            a.record("device.updated", &a.ctx.device, Change { after, ..Default::default() })
+            a.record("device.updated", &a.ctx.device, Change { before: Some(before), after, reason: "" })
         })?;
         self.ctx = load_context(&self.conn)?;
         Ok(())
@@ -465,7 +485,7 @@ impl Action<'_> {
             self.tx.execute(
                 "INSERT INTO accounts (id,org_id,code,name,kind,is_system,role) VALUES (?1,?2,?3,?4,?5,1,?6)
                  ON CONFLICT (org_id,code) DO NOTHING",
-                params![self.id(), self.ctx.org, code, name, kind, role],
+                params![fixed_id(&["account", &self.ctx.org, code]), self.ctx.org, code, name, kind, role],
             )?;
         }
         Ok(())

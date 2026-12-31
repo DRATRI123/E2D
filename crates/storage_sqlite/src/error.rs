@@ -108,6 +108,20 @@ pub enum Error {
     BackupDamaged(String),
     #[error("wrong PIN; wait {wait_seconds} seconds")]
     WrongPin { wait_seconds: i64 },
+    /// The person lacks a right. With an approval of `needs` for `entity` the action works.
+    #[error("not allowed: {}", needs.iter().map(|n| n.right.code()).collect::<Vec<_>>().join(", "))]
+    NotAllowed {
+        entity: String,
+        needs: Vec<bos_sync::access::Need>,
+    },
+    #[error("another device has taken over this draft")]
+    OtherDevice,
+    #[error("this device is still loading the data")]
+    StillLoading,
+    #[error("some changes were not sent yet")]
+    NotSent,
+    #[error("a change from the server does not fit: {0}")]
+    BadChange(String),
     #[error(transparent)]
     Calc(#[from] CalcError),
     #[error(transparent)]
@@ -190,6 +204,14 @@ impl Error {
             Self::NoBackupPassword => ("no_backup_password", none()),
             Self::WrongBackupPassword => ("wrong_backup_password", none()),
             Self::BackupDamaged(why) => ("backup_damaged", why.clone()),
+            Self::NotAllowed { needs, .. } => (
+                "not_allowed",
+                needs.first().map(|n| n.right.code()).unwrap_or_default(),
+            ),
+            Self::OtherDevice => ("other_device", none()),
+            Self::StillLoading => ("still_loading", none()),
+            Self::NotSent => ("not_sent", none()),
+            Self::BadChange(d) => ("bad_change", d.clone()),
             Self::WrongPin { wait_seconds } => ("wrong_pin", wait_seconds.to_string()),
             Self::Calc(e) => match e {
                 CalcError::Empty => ("bill_empty", none()),

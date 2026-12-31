@@ -1,5 +1,6 @@
 //! Encrypted SQLite storage and the use cases that run on it.
 //! One business action is one transaction: it is saved completely or not at all.
+mod apply;
 mod attachments;
 mod backup;
 mod bank;
@@ -8,6 +9,7 @@ mod billing;
 mod books;
 mod bulk;
 mod cancel;
+mod capture;
 mod catalog;
 mod checks;
 mod db;
@@ -20,6 +22,7 @@ mod gst;
 mod home;
 mod import;
 mod journal;
+mod link;
 mod links;
 mod medicine;
 mod money;
@@ -59,6 +62,7 @@ pub use expenses::*;
 pub use gst::*;
 pub use home::*;
 pub use import::*;
+pub use link::*;
 pub use medicine::*;
 pub use money::*;
 pub use parties::*;

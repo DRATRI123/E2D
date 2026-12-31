@@ -210,33 +210,6 @@ impl Action<'_> {
         Ok(())
     }
 
-    /// Everything that belongs to one document, for the change log.
-    pub(crate) fn document_json(&self, id: &str, source: &str) -> Result<Value> {
-        let rows = |table, column| rows_json(&self.tx, table, column, id);
-        Ok(json!({
-            "documents": rows("documents", "id")?,
-            "document_items": rows("document_items", "document_id")?,
-            "document_charges": rows("document_charges", "document_id")?,
-            "document_status": rows("document_status", "document_id")?,
-            "document_links": self.links_json(id)?,
-            "item_batches": self.item_rows("item_batches", id)?,
-            "item_serials": self.item_rows("item_serials", id)?,
-            "inventory_movements": rows("inventory_movements", "document_id")?,
-            "journal": self.journal_json(source, id)?,
-        }))
-    }
-
-    /// Rows of a table that hangs on the lines of a document.
-    fn item_rows(&self, table: &str, id: &str) -> Result<Value> {
-        let mut out = vec![];
-        for item in self.items_of(id)? {
-            if let Value::Array(rows) = rows_json(&self.tx, table, "item_id", &item)? {
-                out.extend(rows);
-            }
-        }
-        Ok(out.into())
-    }
-
     /// Entries of one source with their lines.
     pub(crate) fn journal_json(&self, source: &str, id: &str) -> Result<Value> {
         let mut st = self.tx.prepare_cached(

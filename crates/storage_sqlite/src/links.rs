@@ -5,7 +5,6 @@ use crate::{Error, Result};
 use bos_documents::DocType;
 use bos_domain::{Paise, Qty, format, proportion};
 use rusqlite::{OptionalExtension, params};
-use serde_json::{Value, json};
 
 /// Order of the steps from offer to bill. A document can only follow a lower step.
 pub(crate) fn rank(t: DocType) -> i32 {
@@ -154,6 +153,10 @@ impl Action<'_> {
 
     /// Brings the reserved quantity of an order line up to date.
     pub(crate) fn sync_reservation(&self, item: &str) -> Result<()> {
+        self.reserve_at(item, &self.ctx.warehouse)
+    }
+
+    pub(crate) fn reserve_at(&self, item: &str, warehouse: &str) -> Result<()> {
         let row: Option<(String, i64, i64)> = self
             .tx
             .prepare_cached(
@@ -171,7 +174,7 @@ impl Action<'_> {
         if open == 1 && left > 0 {
             self.tx.execute(
                 "INSERT INTO reservations VALUES (?1,?2,?3,?4) ON CONFLICT (item_id) DO UPDATE SET qty_e3=excluded.qty_e3",
-                params![item, self.ctx.warehouse, product, left],
+                params![item, warehouse, product, left],
             )?;
         } else {
             self.tx
@@ -209,19 +212,5 @@ impl Action<'_> {
                 |r| r.get(0),
             )
             .optional()?)
-    }
-
-    pub(crate) fn links_json(&self, document: &str) -> Result<Value> {
-        let mut st = self.tx.prepare_cached(
-            "SELECT l.from_item_id,l.to_item_id,l.relation,l.qty_e3 FROM document_links l
-             JOIN document_items i ON i.id=l.to_item_id WHERE i.document_id=?1 ORDER BY i.line_no",
-        )?;
-        let rows = st.query_map([document], |r| {
-            Ok(json!({
-                "from_item_id": r.get::<_, String>(0)?, "to_item_id": r.get::<_, String>(1)?,
-                "relation": r.get::<_, String>(2)?, "qty_e3": r.get::<_, i64>(3)?,
-            }))
-        })?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.into())
     }
 }

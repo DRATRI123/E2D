@@ -147,6 +147,9 @@ fn read_medicine(conn: &Connection, product: &str) -> Result<MedicineDetails> {
     Ok(found.unwrap_or_default())
 }
 
+/// Stands between the name of a medicine and its composition in the search text.
+const SALT_MARK: char = '\u{1f}';
+
 impl Store {
     pub fn packs(&self) -> Result<PackSettings> {
         packs(&self.conn, &self.context()?)
@@ -300,18 +303,19 @@ impl Store {
     }
 
     pub(crate) fn log_health(&self, what: &str, detail: &str) -> Result<()> {
-        let c = self.context()?;
-        self.conn.execute(
-            "INSERT INTO health_access_log VALUES (?1,?2,?3,?4,?5)",
-            params![
-                self.new_id(),
-                c.org,
-                c.user,
-                format!("{what} {detail}"),
-                self.env.now_ms()
-            ],
-        )?;
-        Ok(())
+        self.act(|a| {
+            a.tx.execute(
+                "INSERT INTO health_access_log VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    a.id(),
+                    a.ctx.org,
+                    a.ctx.user,
+                    format!("{what} {detail}"),
+                    a.now
+                ],
+            )?;
+            Ok(())
+        })
     }
 
     /// Who looked at health data, newest first.
@@ -452,9 +456,9 @@ impl Action<'_> {
             [product],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let own = text.split('\u{1f}').next().unwrap_or_default();
+        let own = text.split(SALT_MARK).next().unwrap_or_default();
         let new = match salt.filter(|s| !s.is_empty()) {
-            Some(s) => format!("{own}\u{1f}{}", s.to_lowercase()),
+            Some(s) => format!("{own}{SALT_MARK}{}", s.to_lowercase()),
             None => own.to_string(),
         };
         if new != text {

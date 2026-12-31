@@ -13,6 +13,7 @@ bos-inventory.workspace = true
 bos-documents.workspace = true
 bos-reports.workspace = true
 bos-security.workspace = true
+bos-sync.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

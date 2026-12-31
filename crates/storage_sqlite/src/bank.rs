@@ -350,7 +350,7 @@ impl Store {
                         "INSERT INTO bank_statement_lines VALUES (?1,?2,?3,?4,?5,?6)",
                     )?
                     .execute(params![
-                        a.id(),
+                        crate::db::fixed_id(&["bank_line", account, print]),
                         account,
                         date.to_string(),
                         details,
@@ -382,7 +382,7 @@ impl Store {
         let mut st = self.conn.prepare_cached(
             "SELECT s.id,s.line_date,s.details,s.amount_paise FROM bank_statement_lines s WHERE s.account_id=?1
                AND (?2=0 OR NOT EXISTS (SELECT 1 FROM reconciliations r WHERE r.statement_line_id=s.id))
-             ORDER BY s.line_date DESC,s.id DESC LIMIT ?3",
+             ORDER BY s.line_date DESC,s.rowid DESC LIMIT ?3",
         )?;
         let rows = st.query_map(params![account, open, limit], |r| {
             Ok(StatementLine {

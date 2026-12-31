@@ -148,3 +148,53 @@ fn r2_shop_opens_and_keeps_working() {
         }
     }
 }
+
+/// `data/r3_shop.db` was written by the released 0.3.1 code (commit 79290b4): 500 random steps of a
+/// shop with purchases, batches, serials, first in first out and own entries.
+#[test]
+fn r3_shop_opens_and_can_be_linked() {
+    let path = temp_db();
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/r3_shop.db"),
+        &path,
+    )
+    .unwrap();
+    let before = numbers(&raw(&path), SAME);
+    assert!(before[0] > 100, "{before:?}");
+    let env = env(78);
+    let mut x = Shop {
+        s: open(&path, &env),
+        env,
+        path: path.clone(),
+    };
+    assert_eq!(numbers(&x.raw(), SAME), before);
+    x.assert_sound();
+    assert!(path.with_extension("before-v4.bak").exists());
+    let [broken, waiting] = numbers(
+        &x.raw(),
+        [
+            "SELECT count(*) FROM pragma_foreign_key_check",
+            "SELECT count(*) FROM sync_outbox",
+        ],
+    );
+    assert_eq!((broken, waiting), (0, 0));
+
+    // The new parts work on the old data: connect it with a server and change something.
+    let (org, user, device, _) = x.s.own_ids().unwrap();
+    let me = bos_sync::wire::Session {
+        org,
+        user,
+        device,
+        ..Default::default()
+    };
+    x.s.start_sending("https://x", "", &me).unwrap();
+    let mut sent = 0;
+    while let Some(part) = x.s.next_part().unwrap() {
+        sent += part.rows.len() as i64;
+        x.s.part_sent(&part).unwrap();
+    }
+    assert!(sent > before[0] * 5);
+    x.party("New", None);
+    assert_eq!(x.s.outbox(1000).unwrap().len(), 1);
+    x.assert_sound();
+}

@@ -38,22 +38,17 @@ impl Store {
             use_credit_paise: 0,
             ..bill.clone()
         };
-        self.conn.execute(
-            "INSERT INTO drafts VALUES (?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT (id) DO UPDATE SET
-             kind=excluded.kind,title=excluded.title,payable_paise=excluded.payable_paise,
-             body_json=excluded.body_json,updated_ms=excluded.updated_ms",
-            params![
-                bill.id,
-                c.org,
-                c.device,
-                bill.doc_type.as_str(),
-                title,
-                payable,
-                serde_json::to_string(&kept)?,
-                self.env.now_ms()
-            ],
-        )?;
-        Ok(())
+        let body = serde_json::to_string(&kept)?;
+        self.act(|a| {
+            let n = a.tx.execute(
+                "INSERT INTO drafts VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT (id) DO UPDATE SET
+                 kind=excluded.kind,title=excluded.title,payable_paise=excluded.payable_paise,
+                 body_json=excluded.body_json,updated_ms=excluded.updated_ms WHERE device_id=excluded.device_id",
+                params![bill.id, c.org, c.device, bill.doc_type.as_str(), title, payable, body, a.now, c.user],
+            )?;
+            // Somebody took it over in the meantime.
+            if n == 0 { Err(Error::OtherDevice) } else { Ok(()) }
+        })
     }
 
     pub fn drafts(&self) -> Result<Vec<DraftRow>> {
@@ -85,8 +80,28 @@ impl Store {
     }
 
     pub fn delete_draft(&mut self, id: &str) -> Result<()> {
-        self.conn.execute("DELETE FROM drafts WHERE id=?1", [id])?;
-        Ok(())
+        self.act(|a| {
+            a.tx.execute(
+                "DELETE FROM drafts WHERE id=?1 AND device_id=?2",
+                [id, &a.ctx.device],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Makes a draft of another device one of this device. The other one can no longer change it.
+    pub fn take_draft(&mut self, id: &str) -> Result<()> {
+        self.action(|a| {
+            let n = a.tx.execute(
+                "UPDATE drafts SET device_id=?2,user_id=?3,updated_ms=?4 WHERE id=?1",
+                params![id, a.ctx.device, a.ctx.user, a.now],
+            )?;
+            if n == 0 {
+                Err(Error::NotFound("draft"))
+            } else {
+                Ok(())
+            }
+        })
     }
 
     /// A new bill with the same items, or "repeat the last order".

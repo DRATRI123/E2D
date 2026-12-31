@@ -134,8 +134,8 @@ fn scheduled_medicines_need_a_prescription() {
         raw.execute("UPDATE prescriptions SET patient='x'", [])
             .is_err()
     );
-    // No name in the event log or the audit log.
-    for table in ["sync_outbox", "audit_logs"] {
+    // No name in the change log.
+    for table in ["audit_logs"] {
         let mut st = raw.prepare(&format!("SELECT * FROM {table}")).unwrap();
         let width = st.column_count();
         let mut rows = st.query([]).unwrap();

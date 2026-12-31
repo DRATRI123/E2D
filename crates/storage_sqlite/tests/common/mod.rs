@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+pub mod world;
 #[allow(unused_imports)]
 pub use bos_documents::Side;
 use bos_storage_sqlite::*;

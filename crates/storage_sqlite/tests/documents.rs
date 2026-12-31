@@ -443,7 +443,7 @@ fn drafts_have_no_number_and_no_effect() {
     let c = x.party("Ramesh", None);
     let mut b = x.bill(Some(&c), &[(&p, 2, 100)]);
     b.payments = vec![pay(&x.s, "cash", 100)];
-    let before = count(&x.raw(), "sync_outbox");
+    let before = count(&x.raw(), "audit_logs");
     x.s.save_draft(&b).unwrap();
     b.lines[0].qty_e3 = 3_000;
     x.s.save_draft(&b).unwrap();
@@ -453,7 +453,7 @@ fn drafts_have_no_number_and_no_effect() {
         (1, "Ramesh", 31_500)
     );
     assert_eq!((x.stock(&p), count(&x.raw(), "documents")), (10, 0));
-    assert_eq!(count(&x.raw(), "sync_outbox"), before);
+    assert_eq!(count(&x.raw(), "audit_logs"), before);
     let back = x.s.draft(&b.id).unwrap();
     assert!(back.payments.is_empty());
     x.s.finalize_bill(&back).unwrap();

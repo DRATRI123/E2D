@@ -83,7 +83,9 @@ impl Store {
             if code > 9999 {
                 return Err(Error::Invalid("name"));
             }
-            let (id, code) = (a.id(), code.to_string());
+            // Another device may take the same number at the same time, so the letters of this one follow.
+            let code = if a.ctx.linked { format!("{code}{}", a.ctx.series) } else { code.to_string() };
+            let id = a.id();
             a.tx.execute(
                 "INSERT INTO accounts (id,org_id,code,name,kind) VALUES (?1,?2,?3,?4,'expense')",
                 params![id, a.ctx.org, code, name],

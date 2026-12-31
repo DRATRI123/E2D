@@ -204,7 +204,7 @@ impl Store {
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(&format!(
             "{BATCH_ROW} WHERE b.product_id=?2 AND (?3 OR coalesce(v.qty_e3,0)<>0)
-             ORDER BY b.expires_on IS NULL,b.expires_on,b.id"
+             ORDER BY b.expires_on IS NULL,b.expires_on,b.rowid"
         ))?;
         let rows = st.query_map(params![c.warehouse, product, with_empty], batch_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -558,7 +558,7 @@ impl Store {
              FROM lines l JOIN products p ON p.id=l.p LEFT JOIN batches b ON b.id=l.b
              LEFT JOIN stock_levels k ON k.product_id=p.id AND k.warehouse_id=?2
              LEFT JOIN stock_count_items i ON i.count_id=?1 AND i.product_id=l.p AND i.batch_id=l.b
-             ORDER BY coalesce(k.rack,''),p.name COLLATE NOCASE,b.expires_on",
+             ORDER BY coalesce(k.rack,''),p.name COLLATE NOCASE,b.expires_on,b.batch_no",
         )?;
         let rows = st.query_map([id, &c.warehouse], |r| {
             Ok(CountLine {

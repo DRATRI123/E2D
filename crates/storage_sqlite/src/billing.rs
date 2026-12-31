@@ -620,12 +620,10 @@ impl Action<'_> {
         }
         self.tx
             .execute("DELETE FROM drafts WHERE id=?1", [&bill.id])?;
-        let after = self.document_json(&bill.id, "document")?;
         self.record(
             "document.finalized",
             &bill.id,
             Change {
-                after,
                 reason,
                 ..Default::default()
             },

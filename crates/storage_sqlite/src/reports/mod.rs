@@ -344,7 +344,7 @@ impl Store {
             "SELECT e.entry_date,e.source_type,coalesce(replace(d.doc_type,'_','-'),
                       CASE WHEN pay.direction='in' THEN 'receipt-voucher' WHEN pay.side='supplier' THEN 'payment-voucher'
                         WHEN pay.id IS NOT NULL THEN 'refund-voucher' ELSE 'entry-'||replace(e.source_type,'_','-') END),
-                    coalesce(nullif(d.ref_number,''),d.number,pay.number,CAST(v.number AS TEXT),''),
+                    coalesce(nullif(d.ref_number,''),d.number,pay.number,CASE v.series WHEN '' THEN '' ELSE v.series||'-' END||v.number,''),
                     sum(l.debit_paise-l.credit_paise),d.id,coalesce(d.buyer_name,q.name,x.paid_to,v.notes,'')
              FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id
              LEFT JOIN documents d ON d.id=e.source_id LEFT JOIN payments pay ON pay.id=e.source_id

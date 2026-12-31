@@ -106,12 +106,10 @@ impl Action<'_> {
                 reverses: None,
             },
         )?;
-        let after = self.document_json(id, "document")?;
         self.record(
             "document.finalized",
             id,
             Change {
-                after,
                 reason: notes,
                 ..Default::default()
             },
@@ -201,12 +199,10 @@ impl Action<'_> {
         if let Some(own) = self.reverse_charge_of(id)? {
             self.cancel_document(&own, reason, None)?;
         }
-        let after = self.document_json(id, "document_cancel")?;
         self.record(
             "document.cancelled",
             id,
             Change {
-                after,
                 reason,
                 ..Default::default()
             },
@@ -452,12 +448,10 @@ impl Action<'_> {
         for item in self.items_of(id)? {
             self.sync_reservation(&item)?;
         }
-        let after = self.document_json(id, "document_close")?;
         self.record(
             "document.closed",
             id,
             Change {
-                after,
                 reason,
                 ..Default::default()
             },

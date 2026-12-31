@@ -68,7 +68,8 @@ pub struct VoucherRow {
     pub id: String,
     /// journal, contra, opening, shift or year_close
     pub kind: String,
-    pub number: i64,
+    /// With the letters of the device when several devices write vouchers: B2-7.
+    pub number: String,
     pub date: Date,
     pub notes: String,
     pub cancelled: bool,
@@ -177,19 +178,21 @@ impl Store {
                 params![a.ctx.org, first, last],
                 |r| r.get(0),
             )?;
-            let code = highest.map_or(first, |h| h + 1);
+            let number = highest.map_or(first, |h| h + 1);
+            // Another device may take the same number at the same time, so the letters of this one follow.
+            let code = if a.ctx.linked { format!("{number}{}", a.ctx.series) } else { number.to_string() };
             a.changed("accounts", "account.saved", id, || {
                 let n = a.tx.execute(
                     "UPDATE accounts SET name=?2 WHERE id=?1 AND org_id=?3",
                     params![id, name, a.ctx.org],
                 )?;
                 if n == 0 {
-                    if code > last {
+                    if number > last {
                         return Err(Error::Invalid("account_kind"));
                     }
                     a.tx.execute(
                         "INSERT INTO accounts (id,org_id,code,name,kind,role) VALUES (?1,?2,?3,?4,?5,?6)",
-                        params![id, a.ctx.org, code.to_string(), name, kind, if money { "money" } else { "" }],
+                        params![id, a.ctx.org, code, name, kind, if money { "money" } else { "" }],
                     )?;
                 }
                 if money {
@@ -304,7 +307,7 @@ impl Store {
     pub fn vouchers(&self, after: Option<&str>, limit: u32) -> Result<Vec<VoucherRow>> {
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(
-            "SELECT v.id,v.kind,v.number,v.voucher_date,v.notes,s.cancelled_ms IS NOT NULL,s.cancel_reason
+            "SELECT v.id,v.kind,CASE v.series WHEN '' THEN '' ELSE v.series||'-' END||v.number,v.voucher_date,v.notes,s.cancelled_ms IS NOT NULL,s.cancel_reason
              FROM journal_vouchers v JOIN journal_voucher_status s ON s.voucher_id=v.id
              WHERE v.org_id=?1 AND v.id<coalesce(?2,'~') ORDER BY v.id DESC LIMIT ?3",
         )?;
@@ -366,9 +369,10 @@ impl Action<'_> {
             _ => "journal",
         };
         self.tx.execute(
-            "INSERT INTO journal_vouchers (id,org_id,kind,number,voucher_date,notes,user_id,device_id,created_ms)
-             VALUES (?1,?2,?3,(SELECT coalesce(max(number),0)+1 FROM journal_vouchers WHERE org_id=?2 AND kind=?3),
-               ?4,?5,?6,?7,?8)",
+            "INSERT INTO journal_vouchers (id,org_id,kind,number,voucher_date,notes,user_id,device_id,created_ms,series)
+             VALUES (?1,?2,?3,(SELECT coalesce(max(number),0)+1 FROM journal_vouchers
+                               WHERE org_id=?2 AND kind=?3 AND device_id=?7),
+               ?4,?5,?6,?7,?8,?9)",
             params![
                 id,
                 self.ctx.org,
@@ -377,7 +381,8 @@ impl Action<'_> {
                 clean_lines(notes),
                 self.ctx.user,
                 self.ctx.device,
-                self.now
+                self.now,
+                if self.ctx.linked { self.ctx.series.as_str() } else { "" }
             ],
         )?;
         self.tx.execute(

@@ -6,7 +6,7 @@ use common::*;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 12] = [
     "number_series",
     "documents",
     "document_items",
@@ -19,7 +19,6 @@ const TABLES: [&str; 13] = [
     "payment_status",
     "settlements",
     "audit_logs",
-    "sync_outbox",
 ];
 
 #[test]
@@ -178,7 +177,7 @@ fn killing_the_app_never_loses_or_damages_a_saved_bill() {
             docs >= saved && docs <= saved + round as i64,
             "{docs} bills, {saved} reported"
         );
-        assert_eq!(docs, count(&x.raw(), "sync_outbox") - 2);
+        assert_eq!(docs, count(&x.raw(), "audit_logs") - 2);
     }
 }
 

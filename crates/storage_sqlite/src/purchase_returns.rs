@@ -170,12 +170,10 @@ impl Action<'_> {
                 params![n.id, n.bill_id],
             )?;
         }
-        let after = self.document_json(&n.id, "document")?;
         self.record(
             "document.finalized",
             &n.id,
             Change {
-                after,
                 reason: &reason,
                 ..Default::default()
             },

@@ -34,7 +34,7 @@ fn products_with_preview_errors_and_undo() {
     let tables = [
         "products",
         "inventory_movements",
-        "sync_outbox",
+        "audit_logs",
         "import_runs",
     ];
     let before = tables.map(|t| count(&x.raw(), t));

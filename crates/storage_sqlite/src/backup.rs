@@ -360,7 +360,7 @@ impl Store {
             };
             let id = a.id();
             a.tx.execute(
-                "INSERT INTO devices SELECT ?1,org_id,branch_id,'Phone '||(SELECT count(*)+1 FROM devices),?2
+                "INSERT INTO devices (id,org_id,branch_id,name,series) SELECT ?1,org_id,branch_id,'Phone '||(SELECT count(*)+1 FROM devices),?2
                  FROM devices WHERE id=?3",
                 params![id, series, a.ctx.device],
             )?;

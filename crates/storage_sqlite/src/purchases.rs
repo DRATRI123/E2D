@@ -623,12 +623,10 @@ impl Action<'_> {
                 self.save_reverse_charge(p, r, own)?;
             }
         }
-        let after = self.document_json(&p.id, "document")?;
         self.record(
             "document.finalized",
             &p.id,
             Change {
-                after,
                 ..Default::default()
             },
         )?;
@@ -763,12 +761,10 @@ impl Action<'_> {
                 reverses: None,
             },
         )?;
-        let after = self.document_json(&id, "document")?;
         self.record(
             "document.finalized",
             &id,
             Change {
-                after,
                 ..Default::default()
             },
         )

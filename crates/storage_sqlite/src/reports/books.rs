@@ -126,7 +126,7 @@ pub(super) const DEFS: &[Def] = &[
         sql: "SELECT e.entry_date,CASE WHEN d.id IS NOT NULL THEN replace(d.doc_type,'_','-')
                   WHEN p.direction='in' THEN 'receipt-voucher' WHEN p.side='supplier' THEN 'payment-voucher'
                   WHEN p.id IS NOT NULL THEN 'refund-voucher' ELSE 'entry-'||replace(e.source_type,'_','-') END,
-                coalesce(d.number,p.number,CAST(v.number AS TEXT),''),coalesce(d.buyer_name,c.name,x.paid_to,v.notes,''),
+                coalesce(d.number,p.number,CASE v.series WHEN '' THEN '' ELSE v.series||'-' END||v.number,''),coalesce(d.buyer_name,c.name,x.paid_to,v.notes,''),
                 sum(l.debit_paise),d.id
               FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id LEFT JOIN documents d ON d.id=e.source_id
               LEFT JOIN payments p ON p.id=e.source_id LEFT JOIN parties c ON c.id=p.party_id

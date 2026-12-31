@@ -99,10 +99,14 @@ impl Store {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        self.conn.execute(
-            "INSERT INTO files VALUES (?1,?2,?3,?4) ON CONFLICT (sha256) DO NOTHING",
-            params![key, mime, content, self.env.now_ms()],
-        )?;
+        self.act(|a| {
+            // A picture that is known from another device but not loaded yet gets its content.
+            a.tx.execute(
+                "INSERT INTO files VALUES (?1,?2,?3,?4) ON CONFLICT (sha256) DO UPDATE SET content=excluded.content",
+                params![key, mime, content, a.now],
+            )?;
+            Ok(())
+        })?;
         Ok(key)
     }
 
