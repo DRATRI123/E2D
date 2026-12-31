@@ -1,0 +1,88 @@
+name: ci
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The server tests make and drop their own databases in it.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bos_test
+          POSTGRES_PASSWORD: bos_test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bos_test -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: core-${{ hashFiles('Cargo.lock') }}
+      - name: Format, lint, translations, licences, tests
+        run: cargo xtask test
+      - name: Second calculator in Python agrees
+        run: python3 tools/python/gst_crosscheck.py 5000 7
+      - name: No secrets in the repository
+        run: |
+          if git ls-files | grep -iE '\.(jks|keystore|p12|pem)$|keystore\.properties$|(^|/)\.env'; then exit 1; fi
+          if git grep -nE -e '-----BEGIN [A-Z ]*PRIVATE KEY' -e 'AKIA[0-9A-Z]{16}' -e 'ghp_[A-Za-z0-9]{36}' -e 'shpat_[a-f0-9]{32}' -- ':!.github/workflows/ci.yml'; then exit 1; fi
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            target
+          key: android-${{ hashFiles('Cargo.lock') }}
+      - name: Android tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;36.0.0" "platforms;android-37.1" > /dev/null
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build the APKs and check 16 KB pages
+        run: cargo xtask build-apk
+      - name: Android lint
+        working-directory: apps/android
+        run: ./gradlew lintRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apks
+          path: dist/*.apk
+          retention-days: 14

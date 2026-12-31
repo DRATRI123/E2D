@@ -1,0 +1,12 @@
+[package]
+name = "bos-reports"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bos-domain.workspace = true
+rust_xlsxwriter.workspace = true
+calamine.workspace = true
+csv.workspace = true

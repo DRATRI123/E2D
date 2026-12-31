@@ -1,0 +1,65 @@
+[workspace]
+resolver = "3"
+members = ["apps/server", "crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "LicenseRef-Proprietary"
+
+[workspace.dependencies]
+bos-domain = { path = "crates/domain" }
+bos-compliance-in = { path = "crates/compliance_in" }
+bos-ledger = { path = "crates/ledger" }
+bos-inventory = { path = "crates/inventory" }
+bos-documents = { path = "crates/documents" }
+bos-security = { path = "crates/security" }
+bos-storage-sqlite = { path = "crates/storage_sqlite" }
+bos-reports = { path = "crates/reports" }
+bos-render = { path = "crates/render" }
+bos-sync = { path = "crates/sync" }
+bos-storage-pg = { path = "crates/storage_pg" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.27"
+proptest = "1.12.0"
+rusqlite = { version = "0.44.0", default-features = false, features = ["cache", "bundled-sqlcipher-vendored-openssl"] }
+argon2 = "0.6.0"
+uniffi = "0.33.0"
+getrandom = "0.4"
+sha2 = "0.11.3"
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+rust_xlsxwriter = "0.107.0"
+calamine = "0.41.0"
+csv = "1.4.0"
+krilla = { version = "0.8.2", default-features = false }
+rustybuzz = "0.20.1"
+qrcodegen = "1.8.0"
+# Server
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tokio-postgres = { version = "0.7.19", features = ["with-serde_json-1"] }
+deadpool-postgres = "0.15.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip", "decompression-gzip", "timeout"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+# Client
+flate2 = "1.2.0"
+bos-client = { path = "crates/client" }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# SQLCipher, Argon2 and fonts are far too slow without optimisation, even in tests.
+[profile.dev.package."*"]
+opt-level = 2

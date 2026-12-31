@@ -1,0 +1,15 @@
+[package]
+name = "bos-sync"
+description = "What travels between devices and server, how changes are merged, and who may do what"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
