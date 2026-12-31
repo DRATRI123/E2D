@@ -126,7 +126,7 @@ pub fn collect() -> Result {
     let font = fs::read_to_string(root().join("crates/render/fonts/OFL.txt"))
         .map_err(|e| format!("font licence: {e}"))?;
     let mut out = format!(
-        "{OTHER_PARTS}\n\nNoto Sans Devanagari font:\n\n{}",
+        "{OTHER_PARTS}\n\nNoto Sans fonts (Devanagari, Gujarati, Gurmukhi, Bengali, Tamil, Telugu, Kannada, Malayalam):\n\n{}",
         font.trim()
     );
     for (text, names) in &by_text {

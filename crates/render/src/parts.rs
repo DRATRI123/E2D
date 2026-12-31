@@ -19,14 +19,14 @@ pub fn both_names(name: &str, alt: &str, lang: Language) -> (String, String) {
     match lang {
         _ if alt.is_empty() || alt == name => (name.into(), String::new()),
         Language::English => (name.into(), String::new()),
-        Language::Hindi => (alt.into(), String::new()),
-        Language::Both => (name.into(), alt.into()),
+        Language::Local(_) => (alt.into(), String::new()),
+        Language::Beside(_) => (name.into(), alt.into()),
     }
 }
 
 pub fn state_name(code: &str, lang: Language) -> String {
     state(code).map_or(String::new(), |s| {
-        let name = if lang == Language::Hindi { &s.2 } else { &s.1 };
+        let name = if lang == Language::HINDI { &s.2 } else { &s.1 };
         format!("{} ({name})", s.0)
     })
 }

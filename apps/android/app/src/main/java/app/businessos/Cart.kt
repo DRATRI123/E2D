@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.businessos.ui.price
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uniffi.bos_core.BillInput
@@ -23,7 +24,18 @@ data class CartLine(
     val discount: Discount = Discount.None,
     /** Line of the quotation, order or challan that this line comes from. */
     val source: String? = null,
+    val unit: String = product.unit,
+    /** Empty: the core takes the batch that expires first. */
+    val batch: String? = null,
+    val serials: List<String> = emptyList(),
+    /** Typed by the user, so a price list does not change it any more. */
+    val own: Boolean = false,
+    /** The price list that gave the price. */
+    val list: String = "",
 )
+
+/** Why something unusual was sold all the same. It is kept with the bill. */
+data class Reasons(val oversell: String? = null, val expired: String? = null, val limit: String? = null)
 
 private fun empty(type: DocType) = BillInput(
     id = "", docType = type, partyId = null, lines = emptyList(), charges = emptyList(), discount = Discount.None,
@@ -45,20 +57,35 @@ class Cart(private val app: AppState) {
         private set
     private val saving = Mutex()
 
-    suspend fun add(p: Product) {
-        val i = lines.indexOfFirst { it.product.id == p.id }
-        if (i < 0) lines.add(CartLine(p, 1000)) else lines[i] = lines[i].copy(qty = lines[i].qty + 1000)
+    suspend fun add(p: Product, unit: String = p.unit, qty: Long = 1000) {
+        val i = lines.indexOfFirst { it.product.id == p.id && it.unit == unit }
+        if (i < 0) lines.add(offered(CartLine(p, qty, unit = unit))) else lines[i] = offered(lines[i].copy(qty = lines[i].qty + qty))
         save()
+    }
+
+    /** Puts what a scanned code means into the bill. False when nobody has this code. */
+    suspend fun scan(code: String): Boolean {
+        val found = app.read { scan(code) } ?: return false
+        add(found.product, found.unit, found.qtyE3 ?: 1000)
+        return true
+    }
+
+    /** Price and free goods of the core for this customer and quantity. */
+    private suspend fun offered(line: CartLine): CartLine {
+        if (line.own) return line
+        val o = app.read { offer(line.product.id, line.unit, line.qty, party?.id) }
+        return line.copy(price = o.unitPriceE4, free = o.freeQtyE3, list = o.priceList)
     }
 
     suspend fun change(index: Int, line: CartLine?) {
         if (index !in lines.indices) return
-        if (line == null || line.qty <= 0) lines.removeAt(index) else lines[index] = line
+        if (line == null || line.qty <= 0) lines.removeAt(index) else lines[index] = offered(line)
         save()
     }
 
     suspend fun choose(p: Party?) {
         party = p
+        for (i in lines.indices) lines[i] = offered(lines[i])
         save()
     }
 
@@ -84,7 +111,13 @@ class Cart(private val app: AppState) {
     suspend fun show(bill: BillInput) {
         val rows = bill.lines.mapNotNull { l ->
             val product = runCatching { app.read { product(l.productId) } }.getOrNull() ?: return@mapNotNull null
-            CartLine(product, l.qtyE3, l.freeQtyE3, l.unitPriceE4, l.priceIncludesTax, l.discount, l.sourceItemId)
+            val unit = l.unit.ifEmpty { product.unit }
+            val offer = runCatching { app.read { offer(product.id, unit, l.qtyE3, bill.partyId) } }.getOrNull()
+            CartLine(
+                product, l.qtyE3, l.freeQtyE3, l.unitPriceE4, l.priceIncludesTax, l.discount, l.sourceItemId, unit, l.batchId, l.serials,
+                own = l.sourceItemId != null || offer?.unitPriceE4 != l.unitPriceE4 || offer.freeQtyE3 != l.freeQtyE3,
+                list = offer?.priceList.orEmpty(),
+            )
         }
         val who = bill.partyId?.let { id -> runCatching { app.read { party(id) } }.getOrNull() }
         lines.clear()
@@ -95,9 +128,12 @@ class Cart(private val app: AppState) {
     }
 
     /** Saves the document and empties the cart, in one step that leaving the screen cannot split. */
-    suspend fun sell(payments: List<PaymentInput>, credit: Long, oversell: String?): String = app.finish {
+    suspend fun sell(payments: List<PaymentInput>, credit: Long, reasons: Reasons): String = app.finish {
         save()
-        val bill = toBill().copy(payments = payments, useCreditPaise = credit, oversellReason = oversell)
+        val bill = toBill().copy(
+            payments = payments, useCreditPaise = credit,
+            oversellReason = reasons.oversell, expiredReason = reasons.expired, limitReason = reasons.limit,
+        )
         app.write { finalizeBill(bill) }
         lines.clear()
         party = null
@@ -108,7 +144,9 @@ class Cart(private val app: AppState) {
 
     fun toBill() = head.copy(
         partyId = party?.id,
-        lines = lines.map { BillLineInput(it.product.id, it.qty, it.free, it.price, it.includesTax, it.discount, it.source) },
+        lines = lines.map {
+            BillLineInput(it.product.id, it.qty, it.free, it.price, it.includesTax, it.discount, it.source, it.unit, it.batch, it.serials)
+        },
     )
 
     /** The id stays the same until the bill is saved, so two taps make one bill. */

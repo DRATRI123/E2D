@@ -1014,7 +1014,7 @@ fn statement_and_periods() {
 /// Every word of every report has a translation.
 #[test]
 fn report_words_exist() {
-    use bos_render::Language::{English, Hindi};
+    use bos_render::Language;
     let path = temp_db();
     let env = env(4);
     create_demo(&path, &KEY, Box::new(env.clone())).unwrap();
@@ -1077,7 +1077,9 @@ fn report_words_exist() {
     );
     let missing: Vec<_> = words
         .iter()
-        .filter(|w| (English.text(w) == **w && **w != "free") || Hindi.text(w) == **w)
+        .filter(|w| {
+            (Language::English.text(w) == **w && **w != "free") || Language::HINDI.text(w) == **w
+        })
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
 }

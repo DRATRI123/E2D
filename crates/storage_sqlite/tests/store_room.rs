@@ -237,6 +237,10 @@ fn every_piece_has_its_number() {
     b.lines[0].serials = vec!["s2".into()];
     let sold = x.s.finalize_bill(&b).unwrap();
     assert_eq!(x.s.serials(&p).unwrap(), ["S1"]);
+    // Of both papers only the piece that can really come back is offered.
+    let back = |id: &str| x.s.returnable(id).unwrap()[0].serials.clone();
+    assert_eq!(back(&sold.row.id), ["S2"]);
+    assert_eq!(back(&bought.row.id), ["S1"]);
     assert_eq!(
         code(x.s.cancel_bill(&bought.row.id, "no", None)),
         "not_enough_stock"

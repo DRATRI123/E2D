@@ -384,6 +384,23 @@ impl Store {
         self.bill(&p.id)
     }
 
+    /// Keeps the purchase that is being typed, so a closed app does not lose it. None: nothing in work.
+    pub fn keep_purchase(&self, p: Option<&PurchaseInput>) -> Result<()> {
+        let kept = p.map(|p| PurchaseInput {
+            payments: vec![],
+            use_credit_paise: 0,
+            ..p.clone()
+        });
+        self.set_setting("purchase", &serde_json::to_string(&kept)?)
+    }
+
+    pub fn kept_purchase(&self) -> Result<Option<PurchaseInput>> {
+        match self.setting("purchase")? {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(None),
+        }
+    }
+
     /// The next step with everything that is still open: order to receipt or bill, receipt to bill.
     /// With `to` None the same lines again, for a new order.
     pub fn convert_purchase(&self, id: &str, to: Option<DocType>) -> Result<PurchaseInput> {

@@ -63,6 +63,7 @@ class AppState(private val app: Context) {
         private set
     private var backingUp = false
     val cart = Cart(this)
+    val purchase = PurchaseDesk(this)
 
     suspend fun open() {
         if (core != null) return
@@ -75,6 +76,7 @@ class AppState(private val app: Context) {
         core = opened
         theme = read { setting("theme") } ?: "system"
         cart.restore()
+        purchase.restore()
         refresh()
     }
 
@@ -134,6 +136,7 @@ class AppState(private val app: Context) {
         core = next
         demo = isDemo
         cart.restore()
+        purchase.restore()
         refresh()
     }
 
@@ -214,6 +217,7 @@ class AppState(private val app: Context) {
 
     private suspend fun afterSwap() {
         cart.restore()
+        purchase.restore()
         refresh()
     }
 }

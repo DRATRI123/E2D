@@ -390,6 +390,8 @@ pub struct ReturnableLine {
     pub unit_price_e4: i64,
     /// Value with tax of what can still be returned.
     pub value_left: i64,
+    /// Serial numbers of this line that can still come back.
+    pub serials: Vec<String>,
 }
 
 pub type ExpenseInput = s::ExpenseInput;

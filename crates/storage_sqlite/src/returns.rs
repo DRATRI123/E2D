@@ -65,6 +65,8 @@ pub struct ReturnableLine {
     pub unit_price_e4: i64,
     /// Value with tax of what can still be returned.
     pub value_left: Paise,
+    /// Serial numbers of this line that can still come back.
+    pub serials: Vec<String>,
 }
 
 /// Amounts of a note before it is saved.
@@ -145,9 +147,18 @@ impl Store {
     /// Lines of a bill that can still be returned.
     pub fn returnable(&self, bill: &str) -> Result<Vec<ReturnableLine>> {
         let rows = originals(&self.conn, bill)?;
-        Ok(rows
-            .into_iter()
-            .map(|o| ReturnableLine {
+        // Sold pieces are with the customer. Bought pieces must still be on a shelf.
+        let mut st = self.conn.prepare_cached(
+            "SELECT x.serial_no FROM item_serials n JOIN serials x ON x.id=n.serial_id
+             JOIN document_items i ON i.id=n.item_id JOIN documents d ON d.id=i.document_id
+             WHERE n.item_id=?1 AND (x.warehouse_id IS NOT NULL)=(d.doc_type='purchase_invoice') ORDER BY x.serial_no",
+        )?;
+        let mut line = |o: Original| -> Result<ReturnableLine> {
+            let serials = st
+                .query_map([&o.id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(ReturnableLine {
+                serials,
                 value_left: minus(minus(o.tax, o.cut), o.back.tax).total(),
                 item_id: o.id,
                 name: o.text[0].clone(),
@@ -156,7 +167,8 @@ impl Store {
                 free_left_e3: o.free - o.back_free,
                 unit_price_e4: o.unit_price,
             })
-            .collect())
+        };
+        rows.into_iter().map(&mut line).collect()
     }
 
     /// Totals while the user is choosing. Saves nothing.

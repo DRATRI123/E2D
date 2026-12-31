@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.businessos.R
 import app.businessos.device.shareText
 import uniffi.bos_core.BillDetail
+import uniffi.bos_core.BillRow
 import uniffi.bos_core.DocStatus
 import uniffi.bos_core.DocType
 import uniffi.bos_core.Totals
@@ -38,8 +39,8 @@ private enum class Doing { Nothing, Pay, Advance, Cancel, Close, WriteOff, Print
 @Composable
 fun BillScreen(id: String, isNew: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val hindi = isHindi()
-    val state by rememberLoad(id, hindi) { read { bill(id, hindi) } }
+    val lang = language()
+    val state by rememberLoad(id, lang) { read { bill(id, lang) } }
     val action = rememberAction()
     val bill = (state as? Load.Ready)?.value
     Screen(bill?.row?.number.orEmpty(), onBack, bottom = {
@@ -67,6 +68,7 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
     var doing by remember { mutableStateOf(Doing.Nothing) }
     val row = b.row
     val live = row.status != DocStatus.CANCELLED
+    val buying = row.docType.isPurchase
     val done = { doing = Doing.Nothing }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (isNew) Text(
@@ -81,12 +83,12 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
             MainButton(stringResource(R.string.print), action, Modifier.weight(1f)) { doing = Doing.Print }
         }
         SecondButton(stringResource(R.string.see_bill), Modifier.fillMaxWidth()) { open("pdf/${row.id}") }
-        if (row.due > 0) SecondButton(stringResource(R.string.take_payment), Modifier.fillMaxWidth()) { doing = Doing.Pay }
-        if (b.upiLink != null) SecondButton(stringResource(R.string.show_upi_qr), Modifier.fillMaxWidth()) { doing = Doing.Qr }
+        if (row.due > 0) SecondButton(stringResource(if (buying) R.string.pay_supplier else R.string.take_payment), Modifier.fillMaxWidth()) { doing = Doing.Pay }
+        if (b.upiLink != null && !buying) SecondButton(stringResource(R.string.show_upi_qr), Modifier.fillMaxWidth()) { doing = Doing.Qr }
         for (next in b.next) SecondButton(stringResource(R.string.make_new, next.label()), Modifier.fillMaxWidth()) {
             action.run {
-                app.cart.show(app.read { convert(row.id, next) })
-                open("newbill")
+                if (buying) app.purchase.show(app.read { convertPurchase(row.id, next) }) else app.cart.show(app.read { convert(row.id, next) })
+                open(if (buying) "newpurchase" else "newbill")
             }
         }
         Items(b)
@@ -99,6 +101,7 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
                 ) { open("bill/${l.id}") }
             }
         }
+        Attachments("document", row.id)
         Section(stringResource(R.string.more_actions))
         Panel {
             if (row.isBill || row.docType in REPEATS) MenuRow(stringResource(R.string.repeat_bill), stringResource(R.string.repeat_bill_help)) {
@@ -107,9 +110,20 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
                     open("newbill")
                 }
             }
+            if (row.docType == DocType.PURCHASE_INVOICE || row.docType == DocType.PURCHASE_ORDER) {
+                MenuRow(stringResource(R.string.order_again), stringResource(R.string.order_again_help)) {
+                    action.run {
+                        app.purchase.show(app.read { convertPurchase(row.id, null) })
+                        open("newpurchase")
+                    }
+                }
+            }
+            if (live && row.docType == DocType.PURCHASE_INVOICE) {
+                MenuRow(stringResource(R.string.return_to_supplier), stringResource(R.string.return_to_supplier_help)) { open("note/${row.id}") }
+            }
             if (live && row.isBill) MenuRow(stringResource(R.string.return_goods), stringResource(R.string.return_goods_help)) { open("note/${row.id}") }
             if (live && row.due > 0 && b.partyId != null) {
-                MenuRow(stringResource(R.string.use_advance), stringResource(R.string.use_advance_help)) { doing = Doing.Advance }
+                MenuRow(stringResource(R.string.use_advance), stringResource(if (buying) R.string.use_paid_ahead_help else R.string.use_advance_help)) { doing = Doing.Advance }
             }
             if (live && row.due > 0) MenuRow(stringResource(R.string.write_off), stringResource(R.string.write_off_help)) { doing = Doing.WriteOff }
             if (row.status == DocStatus.OPEN || row.status == DocStatus.PARTLY_DONE || row.status == DocStatus.EXPIRED) {
@@ -144,9 +158,13 @@ private fun Head(b: BillDetail) = Panel {
         Text(buyer(row), style = MaterialTheme.typography.titleMedium)
         if (b.buyerPhone.isNotEmpty()) Muted(b.buyerPhone)
         Muted(row.docType.label() + " · " + day(row.date))
+        if (row.refNumber.isNotEmpty()) Muted(stringResource(R.string.bill_number) + ": " + row.refNumber)
         if (b.against.isNotEmpty()) Muted(stringResource(R.string.for_bill, b.against))
         row.dueDate?.let {
-            Muted(stringResource(if (row.isBill) R.string.due_date else R.string.valid_until) + ": " + day(it))
+            Muted(
+                stringResource(if (row.isBill || row.docType == DocType.PURCHASE_INVOICE) R.string.due_date else if (row.docType.isPurchase) R.string.expected_on else R.string.valid_until) +
+                    ": " + day(it),
+            )
         }
         AmountRow(stringResource(R.string.total), rupees(row.payablePaise), strong = true)
         BillStatusChip(row)
@@ -179,7 +197,7 @@ private fun Payments(b: BillDetail, open: (String) -> Unit) {
     Section(stringResource(if (b.row.docType == DocType.CREDIT_NOTE) R.string.used_for else R.string.payments))
     Panel {
         for (p in b.payments) {
-            val money = p.kind == DocType.RECEIPT_VOUCHER || p.kind == DocType.REFUND_VOUCHER
+            val money = p.kind == DocType.RECEIPT_VOUCHER || p.kind == DocType.REFUND_VOUCHER || p.kind == DocType.PAYMENT_VOUCHER
             val name = if (money) methodName(p.method) else p.kind.label()
             MenuRow(name + " · " + rupees(p.amountPaise), listOf(day(p.date), p.number, p.reference).filter { it.isNotEmpty() }.joinToString(" · ")) {
                 open(if (money) "payment/${p.id}" else "bill/${p.id}")
@@ -219,13 +237,13 @@ private fun TakePayment(row: uniffi.bos_core.BillRow, onClose: () -> Unit) {
 private fun UseAdvance(b: BillDetail, onClose: () -> Unit) {
     val app = LocalApp.current
     val party by rememberLoad(b.partyId) { read { party(b.partyId.orEmpty()) } }
-    val advance = (party as? Load.Ready)?.value?.advancePaise ?: 0
+    val advance = (party as? Load.Ready)?.value?.let { if (b.row.docType.isPurchase) it.paidAheadPaise else it.advancePaise } ?: 0
     var amount by rememberSaveable(advance) { mutableStateOf(plain(minOf(advance, b.row.due), 2)) }
     Ask(stringResource(R.string.use_advance), stringResource(R.string.save), onClose, amount, advance > 0, onYes = {
         val paise = number(amount, 2, "amount")
         app.write { useAdvance(b.row.id, paise) }
     }) {
-        Loaded(party) { Text(stringResource(R.string.advance_left, rupees(it.advancePaise))) }
+        Loaded(party) { Text(stringResource(R.string.advance_left, rupees(advance))) }
         if (advance > 0) MoneyField(amount, { amount = it }, stringResource(R.string.amount))
     }
 }
@@ -234,22 +252,24 @@ private fun UseAdvance(b: BillDetail, onClose: () -> Unit) {
 @Composable
 private fun CancelDocument(b: BillDetail, onClose: () -> Unit) {
     val app = LocalApp.current
-    val paid = b.payments.filter { it.kind == DocType.RECEIPT_VOUCHER }.sumOf { it.amountPaise }
+    val paid = b.payments.filter { it.kind == DocType.RECEIPT_VOUCHER || it.kind == DocType.PAYMENT_VOUCHER }.sumOf { it.amountPaise }
     val pay = rememberPay(paid)
     var reason by rememberSaveable { mutableStateOf("") }
     // A walk-in buyer has no account that could keep an advance.
     var back by rememberSaveable { mutableStateOf(b.partyId == null) }
+    val buying = b.row.docType == DocType.PURCHASE_INVOICE
+    val settles = b.row.isBill || buying
     val title = stringResource(R.string.cancel_document)
     Ask(title, title, onClose, reason to pay.value.copy(id = ""), reason.isNotBlank(), stringResource(R.string.keep), {
-        val refund = if (b.row.isBill && paid > 0 && back) app.input(pay) else null
+        val refund = if (settles && paid > 0 && back) app.input(pay) else null
         app.write { cancelBill(b.row.id, reason, refund) }
     }) {
-        Text(stringResource(if (b.row.isBill) R.string.cancel_bill_text else R.string.cancel_document_text))
+        Text(stringResource(if (b.row.isBill) R.string.cancel_bill_text else if (buying) R.string.cancel_purchase_text else R.string.cancel_document_text))
         Field(reason, { reason = it }, stringResource(R.string.reason), caps = KeyboardCapitalization.Sentences)
-        if (b.row.isBill && paid > 0) {
-            Text(stringResource(R.string.already_paid, rupees(paid)))
+        if (settles && paid > 0) {
+            Text(stringResource(if (buying) R.string.already_paid_supplier else R.string.already_paid, rupees(paid)))
             if (b.partyId != null) Chips(
-                listOf("advance" to stringResource(R.string.keep_as_advance), "back" to stringResource(R.string.give_back)),
+                listOf("advance" to stringResource(R.string.keep_as_advance), "back" to stringResource(if (buying) R.string.money_came_back else R.string.give_back)),
                 if (back) "back" else "advance",
             ) { back = it == "back" }
             if (back) PayFields(pay, null)

@@ -1,18 +1,26 @@
 package app.businessos.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.receipt
 import app.businessos.device.shareFile
 import uniffi.bos_core.BillShare
 import uniffi.bos_core.ExpenseInput
@@ -40,7 +48,7 @@ fun PaymentRow(p: PaymentListRow, onClick: () -> Unit) =
         Text((if (p.incoming) "" else "− ") + rupees(p.amountPaise))
         when {
             p.cancelled -> StatusChip(stringResource(R.string.cancelled), Tone.Plain)
-            !p.incoming -> StatusChip(stringResource(R.string.given_back), Tone.Plain)
+            p.incoming == (p.side == Side.SUPPLIER) -> StatusChip(stringResource(if (p.incoming) R.string.came_back else R.string.given_back), Tone.Plain)
             p.usedPaise < p.amountPaise -> StatusChip(stringResource(R.string.advance_chip, rupees(p.amountPaise - p.usedPaise)), Tone.Warn)
         }
     }
@@ -59,7 +67,7 @@ fun PaymentScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(p.partyName.ifEmpty { stringResource(R.string.walk_in) }, style = MaterialTheme.typography.titleMedium)
                         Muted(day(p.date) + " · " + methodName(p.method))
-                        AmountRow(stringResource(if (p.incoming) R.string.received else R.string.given_back), rupees(p.amountPaise), strong = true)
+                        AmountRow(stringResource(if (p.side == Side.SUPPLIER) (if (p.incoming) R.string.came_back else R.string.paid) else if (p.incoming) R.string.received else R.string.given_back), rupees(p.amountPaise), strong = true)
                         AmountRow(stringResource(R.string.used_for_bills), rupees(p.usedPaise))
                         for (t in listOf(p.reference, p.notes)) if (t.isNotEmpty()) Muted(t)
                         if (p.cancelled) {
@@ -87,15 +95,17 @@ fun PaymentScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
 
 /** Money from a customer: for the oldest bills, for chosen bills, or as an advance. */
 @Composable
-fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
-    val state by rememberLoad(partyId) { read { party(partyId) to unpaidBills(Side.CUSTOMER, partyId) } }
+fun ReceiveScreen(side: Side, partyId: String, onBack: () -> Unit) {
+    val buying = side == Side.SUPPLIER
+    val state by rememberLoad(partyId) { read { party(partyId) to unpaidBills(side, partyId) } }
     val ready = (state as? Load.Ready)?.value
-    val title = stringResource(R.string.receive_payment)
+    val title = stringResource(if (buying) R.string.pay_supplier else R.string.receive_payment)
     if (ready == null) return FormScreen(title, onBack) { Loaded(state) {} }
     val (party, bills) = ready
     val app = LocalApp.current
     val action = rememberAction()
-    val pay = rememberPay(party.duePaise)
+    val owed = if (buying) party.payablePaise else party.duePaise
+    val pay = rememberPay(owed)
     var notes by rememberSaveable { mutableStateOf("") }
     var how by rememberSaveable { mutableStateOf(if (bills.isEmpty()) "advance" else "oldest") }
     var chosen by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
@@ -107,7 +117,7 @@ fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
                 action.run {
                     val shares = if (how != "choose") emptyList() else chosen.filter { it.value.isNotBlank() }
                         .map { BillShare(it.key, number(it.value, 2, "amount")) }
-                    val receipt = Receipt(Side.CUSTOMER, app.input(pay), partyId, notes, shares, how == "oldest")
+                    val receipt = Receipt(side, app.input(pay), partyId, notes, shares, how == "oldest")
                     app.write { receivePayment(receipt) }
                     onBack()
                 }
@@ -115,7 +125,7 @@ fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
         }
     }) {
         Text(party.name, style = MaterialTheme.typography.titleMedium)
-        AmountRow(stringResource(R.string.to_receive), rupees(party.duePaise))
+        AmountRow(stringResource(if (buying) R.string.to_pay else R.string.to_receive), rupees(owed))
         PayFields(pay)
         Section(stringResource(R.string.use_it_for))
         Chips(
@@ -126,21 +136,22 @@ fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
         ) { how = it }
         Muted(stringResource(R.string.rest_is_advance))
         if (how == "choose") for (b in bills) MoneyField(
-            chosen[b.id].orEmpty(), { chosen = chosen + (b.id to it) }, b.number + " · " + stringResource(R.string.part_paid, rupees(b.due)),
+            chosen[b.id].orEmpty(), { chosen = chosen + (b.id to it) }, b.refNumber.ifEmpty { b.number } + " · " + stringResource(R.string.part_paid, rupees(b.due)),
         )
         Field(notes, { notes = it }, stringResource(R.string.notes), caps = KeyboardCapitalization.Sentences)
     }
 }
 
 @Composable
-fun RefundDialog(party: Party, onClose: () -> Unit) {
+fun RefundDialog(party: Party, side: Side = Side.CUSTOMER, onClose: () -> Unit) {
+    val ahead = if (side == Side.SUPPLIER) party.paidAheadPaise else party.advancePaise
     val app = LocalApp.current
-    val pay = rememberPay(party.advancePaise)
-    Ask(stringResource(R.string.refund_advance), stringResource(R.string.save), onClose, pay.value.copy(id = ""), onYes = {
+    val pay = rememberPay(ahead)
+    Ask(stringResource(if (side == Side.SUPPLIER) R.string.money_came_back else R.string.refund_advance), stringResource(R.string.save), onClose, pay.value.copy(id = ""), onYes = {
         val p = app.input(pay)
-        app.write { refund(Side.CUSTOMER, party.id, p, "") }
+        app.write { refund(side, party.id, p, "") }
     }) {
-        Text(stringResource(R.string.advance_left, rupees(party.advancePaise)))
+        Text(stringResource(R.string.advance_left, rupees(ahead)))
         PayFields(pay)
     }
 }

@@ -17,11 +17,16 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import androidx.compose.foundation.layout.size
 import androidx.core.content.FileProvider
+import app.businessos.ui.input
+import app.businessos.ui.plain
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import uniffi.bos_core.CoreException
 
 /** Finished exports wait here, inside the app, until the owner shares or deletes them. Sample files stay apart. */
@@ -144,8 +149,8 @@ private fun shrink(b: Bitmap, side: Int): Bitmap {
 
 fun smallPicture(bytes: ByteArray, side: Int): Bitmap? = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { shrink(it, side) }
 
-/** Reads a picture that the user chose and returns it as a small PNG. It carries no place or camera data. */
-fun smallPicture(context: Context, uri: Uri, side: Int): ByteArray {
+/** Reads a picture that the user chose, made smaller. It carries no place or camera data. */
+private fun chosenPicture(context: Context, uri: Uri, side: Int): Bitmap {
     fun open() = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("no data")
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     open().use { BitmapFactory.decodeStream(it, null, size) }
@@ -155,5 +160,19 @@ fun smallPicture(context: Context, uri: Uri, side: Int): ByteArray {
         while (maxOf(size.outWidth, size.outHeight) / (inSampleSize * 2) >= side) inSampleSize *= 2
     }
     val picture = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw CoreException.Failed("invalid", "picture")
-    return java.io.ByteArrayOutputStream().also { shrink(picture, side).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    return shrink(picture, side)
+}
+
+/** A logo or signature as PNG, which keeps clear parts clear. */
+fun smallPicture(context: Context, uri: Uri, side: Int): ByteArray =
+    java.io.ByteArrayOutputStream().also { chosenPicture(context, uri, side).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+/** A photo of a paper as JPEG: large enough to read, small enough to keep many. */
+fun photo(context: Context, uri: Uri): ByteArray {
+    val picture = chosenPicture(context, uri, 1600)
+    // The core takes up to 400 KB. A photo with much detail gets a little coarser instead of being refused.
+    val tries = listOf(80, 60, 40, 20).asSequence().map { quality ->
+        java.io.ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+    }
+    return tries.firstOrNull { it.size < 400_000 } ?: throw CoreException.Failed("picture_too_large", "")
 }

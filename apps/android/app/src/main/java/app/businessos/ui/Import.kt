@@ -62,8 +62,8 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
         }
     }
     val settings = ImportSettings(columns, tax, includes)
-    val hindi = isHindi()
-    val fields = remember(kind, hindi) { importFields(kind, hindi) }
+    val lang = language()
+    val fields = remember(kind, lang) { importFields(kind, lang) }
     val problem = stringResource(R.string.problem)
     FormScreen(stringResource(R.string.import_title), onBack) {
         Text(stringResource(R.string.import_text))

@@ -42,8 +42,8 @@ import uniffi.bos_core.reportNames
 
 @Composable
 fun ReportsScreen(onBack: () -> Unit, open: (String) -> Unit) {
-    val hindi = isHindi()
-    val names = remember(hindi) { reportNames(hindi) }
+    val lang = language()
+    val names = remember(lang) { reportNames(lang) }
     Screen(stringResource(R.string.reports), onBack) { pad ->
         LazyColumn(Modifier.padding(pad)) {
             items(names, key = { it.key }) { MenuRow(it.title) { open("report/${it.key}/month") } }
@@ -66,7 +66,7 @@ private fun period(code: String, today: LocalDate): Pair<LocalDate, LocalDate> =
 @Composable
 fun ReportScreen(key: String, start: String, party: String?, onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val hindi = isHindi()
+    val lang = language()
     val today by rememberLoad { LocalDate.parse(read { today() }) }
     val day = (today as? Load.Ready)?.value ?: return Screen("", onBack) { Loaded(today) {} }
     var chosen by rememberSaveable { mutableStateOf(start) }
@@ -75,7 +75,7 @@ fun ReportScreen(key: String, start: String, party: String?, onBack: () -> Unit,
     var compare by rememberSaveable { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     val query = ReportQuery(key, party, from, to, compare)
-    val state by rememberLoad(query, hindi) { read { report(query, hindi) } }
+    val state by rememberLoad(query, lang) { read { report(query, lang) } }
     val r = (state as? Load.Ready)?.value
     Screen(r?.title.orEmpty(), onBack, actions = {
         if (r != null) TextButton({ exporting = true }) { Text(stringResource(R.string.export)) }
@@ -104,7 +104,7 @@ fun ReportScreen(key: String, start: String, party: String?, onBack: () -> Unit,
             Loaded(state) { ReportTable(it, open) }
         }
     }
-    if (exporting && r != null) ExportDialog(app, r.title, query, hindi, { exporting = false }) { open("downloads") }
+    if (exporting && r != null) ExportDialog(app, r.title, query, lang, { exporting = false }) { open("downloads") }
 }
 
 @Composable
@@ -165,7 +165,7 @@ private fun Cells(cells: List<String>, r: ReportView, widths: List<Dp>, style: T
     }
 
 @Composable
-private fun ExportDialog(app: AppState, title: String, query: ReportQuery, hindi: Boolean, onClose: () -> Unit, onDone: () -> Unit) {
+private fun ExportDialog(app: AppState, title: String, query: ReportQuery, lang: String, onClose: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
@@ -175,7 +175,7 @@ private fun ExportDialog(app: AppState, title: String, query: ReportQuery, hindi
                 for ((ending, name) in listOf("pdf" to "PDF", "xlsx" to "Excel", "csv" to "CSV")) MenuRow(name) {
                     val made = nowText(context)
                     val period = if (query.from == query.to) day(query.to) else day(query.from) + "_" + day(query.to)
-                    app.export("$title $period.$ending") { reportFile(query, ending, hindi, made, it) }
+                    app.export("$title $period.$ending") { reportFile(query, ending, lang, made, it) }
                     onClose()
                     onDone()
                 }
@@ -191,7 +191,7 @@ private fun ExportDialog(app: AppState, title: String, query: ReportQuery, hindi
 fun DownloadsScreen(onBack: () -> Unit) {
     val app = LocalApp.current
     val context = LocalContext.current
-    val hindi = isHindi()
+    val lang = language()
     val action = rememberAction()
     val files by rememberLoad {
         withContext(Dispatchers.IO) { exportFolder(context, demo).listFiles(File::isFile).orEmpty().sortedByDescending { it.lastModified() } }
@@ -209,7 +209,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
             item {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SecondButton(stringResource(R.string.export_all), Modifier.fillMaxWidth()) {
-                        app.export("$all ${LocalDate.now()}.xlsx") { exportEverything(hindi, it) }
+                        app.export("$all ${LocalDate.now()}.xlsx") { exportEverything(lang, it) }
                     }
                     Muted(stringResource(R.string.export_all_help))
                     ErrorBox(action.error)

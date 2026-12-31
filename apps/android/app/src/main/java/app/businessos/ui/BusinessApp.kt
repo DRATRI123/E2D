@@ -1,19 +1,19 @@
 package app.businessos.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
@@ -32,10 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +54,7 @@ import androidx.navigation.compose.rememberNavController
 import app.businessos.R
 import kotlinx.coroutines.launch
 import uniffi.bos_core.DocType
+import uniffi.bos_core.Side
 
 @Composable
 fun BusinessApp() {
@@ -200,7 +201,11 @@ private fun Routes(nav: NavHostController, pad: PaddingValues, onList: (DocType)
         composable("drafts") { DraftsScreen(back, nav::navigate) }
         composable("payments") { PaymentsScreen(back, nav::navigate) }
         composable("payment/{id}") { PaymentScreen(it.arg("id"), back, nav::navigate) }
-        composable("receive/{id}") { ReceiveScreen(it.arg("id"), back) }
+        composable("receive/{side}/{id}") { ReceiveScreen(Side.valueOf(it.arg("side")), it.arg("id"), back) }
+        composable("purchases") { PurchasesScreen(back, nav::navigate) }
+        composable("newpurchase") {
+            NewPurchaseScreen(back) { id -> nav.navigate("bill/$id?new=0") { popUpTo("newpurchase") { inclusive = true } } }
+        }
         composable("expenses") { ExpensesScreen(back, nav::navigate) }
         composable("expense") { ExpenseForm(back) }
         composable("reports") { ReportsScreen(back, nav::navigate) }

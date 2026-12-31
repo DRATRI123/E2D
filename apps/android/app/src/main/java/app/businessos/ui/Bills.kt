@@ -78,9 +78,14 @@ fun BillsScreen(onList: (DocType) -> Unit, open: (String) -> Unit) {
 
 val BillRow.isBill get() = docType == DocType.TAX_INVOICE || docType == DocType.BILL_OF_SUPPLY
 
-/** Money still to come for a bill or debit note. */
+/** Documents of the buying side. */
+val DocType.isPurchase get() = this in listOf(
+    DocType.PURCHASE_ORDER, DocType.GOODS_RECEIPT, DocType.PURCHASE_INVOICE, DocType.PURCHASE_RETURN, DocType.SELF_INVOICE, DocType.REVERSE_CHARGE,
+)
+
+/** Money still to come for a bill or debit note, or still to be paid for a purchase. */
 val BillRow.due
-    get() = if (status == DocStatus.CANCELLED || !(isBill || docType == DocType.SALES_DEBIT_NOTE)) 0
+    get() = if (status == DocStatus.CANCELLED || !(isBill || docType == DocType.SALES_DEBIT_NOTE || docType == DocType.PURCHASE_INVOICE)) 0
     else payablePaise - paidPaise
 
 @Composable
@@ -88,8 +93,8 @@ fun buyer(row: BillRow) = row.partyName.ifEmpty { stringResource(R.string.walk_i
 
 @Composable
 fun BillListRow(row: BillRow, onClick: () -> Unit) {
-    val kind = if (row.isBill || row.docType == DocType.SALES_ORDER || row.docType == DocType.DELIVERY_CHALLAN) "" else row.docType.label() + " · "
-    ListRow(buyer(row), "$kind${row.number}\n${day(row.date)}", onClick) {
+    val kind = if (row.isBill || row.docType == DocType.SALES_ORDER || row.docType == DocType.DELIVERY_CHALLAN || row.docType.isPurchase) "" else row.docType.label() + " · "
+    ListRow(buyer(row), kind + listOf(row.number, row.refNumber).filter { it.isNotEmpty() }.joinToString(" · ") + "\n" + day(row.date), onClick) {
         Text(rupees(row.payablePaise))
         BillStatusChip(row)
     }

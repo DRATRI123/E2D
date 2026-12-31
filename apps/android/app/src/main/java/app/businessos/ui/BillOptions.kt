@@ -31,6 +31,7 @@ fun OptionsPanel(head: BillInput, onClick: () -> Unit) = Panel(onClick = onClick
         Text(stringResource(R.string.bill_options), style = MaterialTheme.typography.titleSmall)
         val chosen = buildList {
             addAll(head.charges.map { it.name })
+            if (head.coupon.isNotEmpty()) add(head.coupon)
             head.dueDate?.let { add(dateLabel(head.docType) + ": " + day(it)) }
             if (head.notes.isNotEmpty()) add(head.notes)
         }
@@ -66,6 +67,13 @@ fun BillOptions(onBack: () -> Unit) {
             }
         }
         SecondButton(stringResource(R.string.add_charge)) { adding = true }
+        if (head.docType == DocType.TAX_INVOICE) {
+            var coupon by rememberSaveable { mutableStateOf(head.coupon) }
+            Field(coupon, { v ->
+                coupon = v.uppercase()
+                change { it.copy(coupon = v.uppercase().trim()) }
+            }, stringResource(R.string.coupon_optional), caps = KeyboardCapitalization.Characters)
+        }
         Section(stringResource(R.string.details))
         DateField(
             dateLabel(head.docType), head.dueDate, canClear = true,
@@ -101,7 +109,7 @@ fun BillOptions(onBack: () -> Unit) {
 }
 
 @Composable
-private fun AddCharge(onClose: () -> Unit, onAdd: suspend (ChargeLine) -> Unit) {
+fun AddCharge(onClose: () -> Unit, onAdd: suspend (ChargeLine) -> Unit) {
     val usual = listOf(R.string.charge_delivery, R.string.charge_packing, R.string.charge_other).map { stringResource(it) }
     var name by rememberSaveable { mutableStateOf(usual[0]) }
     var amount by rememberSaveable { mutableStateOf("") }

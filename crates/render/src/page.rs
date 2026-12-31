@@ -451,10 +451,10 @@ impl Page<'_> {
         let room = label_x - left - 20.0;
         c.left(left, top, SMALL, &self.t("in-words"));
         let mut y = top + 13.0;
-        if lang != Language::English {
+        if lang.amount_words().0 {
             y = c.block(left, y, room, BODY, &words::hindi(b.payable));
         }
-        if lang != Language::Hindi {
+        if lang.amount_words().1 {
             y = c.block(left, y, room, BODY, &words::english(b.payable));
         }
         // Short notes and terms fit in the empty space beside the totals.

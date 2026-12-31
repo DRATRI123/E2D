@@ -45,7 +45,7 @@ val Paper.isReceipt get() = this == Paper.MM80 || this == Paper.MM58
 
 /** Makes the PDF in the language chosen in the settings. [paper] null uses the usual paper. */
 suspend fun AppState.billFile(context: Context, id: String, paper: Paper? = null, copies: Int = 1): File {
-    val number = read { bill(id, false) }.row.number
+    val number = read { bill(id, "en") }.row.number
     val pdf = read {
         val look = docSettings().print
         billPdf(id, setting("bill_language") ?: "en", look.copy(paper = paper ?: look.paper), copies.toUByte())

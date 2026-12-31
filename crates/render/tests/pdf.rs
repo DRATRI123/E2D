@@ -88,8 +88,8 @@ fn sample(lines: usize) -> PrintBill {
 
 const LANGUAGES: [(Language, &str); 3] = [
     (Language::English, "en"),
-    (Language::Hindi, "hi"),
-    (Language::Both, "both"),
+    (Language::HINDI, "hi"),
+    (Language::BOTH, "both"),
 ];
 const PAPERS: [(Paper, &str); 4] = [
     (Paper::A4, "a4"),
@@ -167,7 +167,7 @@ fn every_document_prints_on_every_paper() {
         b.against = (t == CreditNote).then(|| ("A1/26-27/00001".into(), b.date));
         for (paper, size) in PAPERS {
             let pdf =
-                bill_pdf(&b, Language::Both, &options(paper), &Pictures::default(), 3).unwrap();
+                bill_pdf(&b, Language::BOTH, &options(paper), &Pictures::default(), 3).unwrap();
             keep(&format!("doc-{}-{size}", t.as_str()), &pdf);
         }
     }
@@ -199,7 +199,7 @@ fn odd_bills_still_print() {
         };
         keep(
             &format!("odd-{size}"),
-            &bill_pdf(&b, Language::Both, &o, &pictures, 9).unwrap(),
+            &bill_pdf(&b, Language::BOTH, &o, &pictures, 9).unwrap(),
         );
         let plain = PrintOptions {
             paper,
@@ -216,7 +216,7 @@ fn odd_bills_still_print() {
         small.doc_type = DocType::BillOfSupply;
         small.composition = true;
         (small.cgst, small.sgst) = (0, 0);
-        bill_pdf(&small, Language::Hindi, &plain, &pictures, 0).unwrap();
+        bill_pdf(&small, Language::HINDI, &plain, &pictures, 0).unwrap();
     }
 }
 
@@ -254,10 +254,10 @@ fn receipts_and_reports() {
     };
     keep(
         "receipt",
-        &receipt_pdf(&r, Language::Both, Paper::Mm80).unwrap(),
+        &receipt_pdf(&r, Language::BOTH, Paper::Mm80).unwrap(),
     );
     (r.refund, r.cancelled) = (true, true);
-    receipt_pdf(&r, Language::Hindi, Paper::Mm58).unwrap();
+    receipt_pdf(&r, Language::HINDI, Paper::Mm58).unwrap();
 
     let column = |key, kind| Column { key, kind };
     let report = |rows: usize| Report {
@@ -300,7 +300,7 @@ fn receipts_and_reports() {
     let seller = sample(1).seller;
     keep(
         "report",
-        &report_pdf(&report(60), &seller, "30-12-2026 12:00", Language::Hindi).unwrap(),
+        &report_pdf(&report(60), &seller, "30-12-2026 12:00", Language::HINDI).unwrap(),
     );
     report_pdf(&report(0), &seller, "", Language::English).unwrap();
 }
@@ -316,10 +316,10 @@ fn packing_list_and_einvoice() {
     b.signed_qr = "eyJhbGciOiJSUzI1NiIsImtpZCI6".repeat(38);
     for paper in [Paper::A4, Paper::A5, Paper::Mm80, Paper::Mm58] {
         let o = options(paper);
-        let plain = bill_pdf(&sample(3), Language::Both, &o, &Pictures::default(), 1).unwrap();
-        let signed = bill_pdf(&b, Language::Both, &o, &Pictures::default(), 1).unwrap();
+        let plain = bill_pdf(&sample(3), Language::BOTH, &o, &Pictures::default(), 1).unwrap();
+        let signed = bill_pdf(&b, Language::BOTH, &o, &Pictures::default(), 1).unwrap();
         assert!(signed.len() > plain.len());
-        let list = packing_list_pdf(&b, Language::Both, &o).unwrap();
+        let list = packing_list_pdf(&b, Language::BOTH, &o).unwrap();
         if let Ok(dir) = std::env::var("BOS_PDF_DIR") {
             std::fs::write(format!("{dir}/signed-{paper:?}.pdf"), signed).unwrap();
             std::fs::write(format!("{dir}/packing-{paper:?}.pdf"), list).unwrap();
@@ -349,7 +349,7 @@ fn labels_with_barcodes() {
     ];
     use bos_render::{LabelPaper::*, stickers_pdf};
     for paper in [Sheet65, Sheet40, Sheet24, Roll50, Roll38] {
-        for lang in [Language::English, Language::Hindi] {
+        for lang in [Language::English, Language::HINDI] {
             let pdf = stickers_pdf(&all, lang, paper, 3).unwrap();
             assert!(pdf.starts_with(b"%PDF"));
             keep(&format!("labels-{paper:?}-{lang:?}"), &pdf);

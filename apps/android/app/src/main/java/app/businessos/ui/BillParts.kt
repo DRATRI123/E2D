@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -114,7 +116,7 @@ fun ItemPicker(onDone: () -> Unit) {
                         stringResource(R.string.start_text), stringResource(R.string.add_product) to { adding = true },
                     )
                 }) { p ->
-                    val chosen = app.cart.lines.find { it.product.id == p.id }?.qty ?: 0
+                    val chosen = app.cart.lines.filter { it.product.id == p.id && it.unit == p.unit }.sumOf { it.qty }
                     ProductRow(p, chosen) { scope.launch { app.cart.add(p) } }
                 }
             }
@@ -122,19 +124,18 @@ fun ItemPicker(onDone: () -> Unit) {
     }
     if (scanning) Scanner({ scanning = false }) { code ->
         scope.launch {
-            val found = app.read { productByBarcode(code)?.product }
-            if (found != null) app.cart.add(found) else query = code
+            if (!app.cart.scan(code)) query = code
         }
     }
 }
 
-private fun discountText(d: Discount) = when (d) {
+fun discountText(d: Discount) = when (d) {
     is Discount.None -> ""
     is Discount.Amount -> plain(d.v1, 2)
     is Discount.Percent -> plain(d.v1, 2)
 }
 
-private fun toDiscount(text: String, percent: Boolean): Discount {
+fun toDiscount(text: String, percent: Boolean): Discount {
     val n = number(text, 2, "amount")
     return when {
         n == 0L -> Discount.None
@@ -144,7 +145,7 @@ private fun toDiscount(text: String, percent: Boolean): Discount {
 }
 
 @Composable
-private fun DiscountFields(text: String, percent: Boolean, onText: (String) -> Unit, onPercent: (Boolean) -> Unit) {
+fun DiscountFields(text: String, percent: Boolean, onText: (String) -> Unit, onPercent: (Boolean) -> Unit) {
     Field(text, onText, stringResource(R.string.discount), type = KeyboardType.Decimal)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(percent, { onPercent(true) }, { Text(stringResource(R.string.in_percent)) })
@@ -154,7 +155,15 @@ private fun DiscountFields(text: String, percent: Boolean, onText: (String) -> U
 
 @Composable
 fun LineEditor(line: CartLine, onClose: () -> Unit, onSave: suspend (CartLine?) -> Unit) {
+    val app = LocalApp.current
     val action = rememberAction()
+    val choices by rememberLoad(line.product.id) {
+        read { LineChoices(units(line.product.id), if (line.product.hasBatches) batches(line.product.id, false) else listOf(), if (line.product.tracking == "serial") serials(line.product.id) else listOf()) }
+    }
+    val known = (choices as? Load.Ready)?.value
+    var unit by rememberSaveable { mutableStateOf(line.unit) }
+    var batch by rememberSaveable { mutableStateOf(line.batch) }
+    var serials by rememberSaveable { mutableStateOf(line.serials) }
     var qty by rememberSaveable { mutableStateOf(plain(line.qty, 3)) }
     var free by rememberSaveable { mutableStateOf(plain(line.free, 3)) }
     var price by rememberSaveable { mutableStateOf(plain(line.price, 4)) }
@@ -166,11 +175,22 @@ fun LineEditor(line: CartLine, onClose: () -> Unit, onSave: suspend (CartLine?) 
         title = { Text(line.product.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Field(qty, { qty = it }, stringResource(R.string.quantity), type = KeyboardType.Decimal, suffix = line.product.unit)
+                Field(qty, { qty = it }, stringResource(R.string.quantity), type = KeyboardType.Decimal, suffix = unit)
+                if (!known?.units.isNullOrEmpty()) UnitChips(line.product.unit, known.units, unit) { u ->
+                    unit = u
+                    // The usual price of the other unit; the price list is asked again when saving.
+                    action.run { price = plain(app.read { offer(line.product.id, u, 1000, app.cart.party?.id) }.unitPriceE4, 4) }
+                }
+                if (line.list.isNotEmpty() && !line.own) Muted(stringResource(R.string.price_from_list, line.list))
                 MoneyField(price, { price = it }, stringResource(R.string.price))
                 SwitchRow(stringResource(R.string.price_includes_gst), includes) { includes = it }
                 DiscountFields(discount, percent, { discount = it }) { percent = it }
-                Field(free, { free = it }, stringResource(R.string.free_quantity), type = KeyboardType.Decimal, suffix = line.product.unit)
+                Field(free, { free = it }, stringResource(R.string.free_quantity), type = KeyboardType.Decimal, suffix = unit)
+                if (known != null && known.batches.isNotEmpty()) BatchChips(known.batches, batch) { batch = it }
+                if (known != null && line.product.tracking == "serial") SerialChips(known.serials + line.serials.filter { it !in known.serials }, serials) {
+                    serials = it
+                    if (it.isNotEmpty()) qty = it.size.toString()
+                }
                 ErrorBox(action.error)
                 TextButton({
                     action.run {
@@ -185,9 +205,13 @@ fun LineEditor(line: CartLine, onClose: () -> Unit, onSave: suspend (CartLine?) 
                 action.run {
                     val n = number(qty, 3, "quantity")
                     if (n <= 0) throw CoreException.Failed("bad_quantity", "")
+                    val p = number(price, 4, "price")
+                    val f = number(free, 3, "quantity")
+                    val usual = app.read { offer(line.product.id, unit, 1000, app.cart.party?.id) }.unitPriceE4
                     onSave(line.copy(
-                        qty = n, free = number(free, 3, "quantity"), price = number(price, 4, "price"),
-                        includesTax = includes, discount = toDiscount(discount, percent),
+                        qty = n, free = f, price = p, includesTax = includes, discount = toDiscount(discount, percent),
+                        unit = unit, batch = batch, serials = serials,
+                        own = line.own || f != line.free || p != if (unit == line.unit) line.price else usual,
                     ))
                     onClose()
                 }

@@ -7,14 +7,14 @@ use bos_storage_sqlite::{self as s, Error};
 use std::path::Path;
 use std::sync::Arc;
 
-fn failed(code: &str, detail: impl ToString) -> CoreError {
+pub(crate) fn failed(code: &str, detail: impl ToString) -> CoreError {
     CoreError::Failed {
         code: code.into(),
         detail: detail.to_string(),
     }
 }
 
-fn write(path: &str, content: &[u8]) -> Result<()> {
+pub(crate) fn write(path: &str, content: &[u8]) -> Result<()> {
     Ok(std::fs::write(path, content).map_err(Error::Io)?)
 }
 
@@ -68,6 +68,18 @@ impl Core {
         .map_err(|e| failed("pdf_failed", e))
     }
 
+    /// Items and quantities without prices, for packing.
+    pub fn packing_list(
+        &self,
+        id: String,
+        language: String,
+        options: PrintOptions,
+    ) -> Result<Vec<u8>> {
+        let print = self.lock().bill(&id)?.print;
+        bos_render::packing_list_pdf(&print, Language::parse(&language), &options)
+            .map_err(|e| failed("pdf_failed", e))
+    }
+
     pub fn receipt_pdf(
         &self,
         payment_id: String,
@@ -79,8 +91,8 @@ impl Core {
             .map_err(|e| failed("pdf_failed", e))
     }
 
-    pub fn report(&self, query: ReportQuery, hindi: bool) -> Result<ReportView> {
-        Ok(ReportView::new(self.make_report(&query)?, language(hindi)))
+    pub fn report(&self, query: ReportQuery, lang: String) -> Result<ReportView> {
+        Ok(ReportView::new(self.make_report(&query)?, language(&lang)))
     }
 
     /// Writes the whole report to a file. `format` is pdf, xlsx or csv; `made` is the time as text.
@@ -88,12 +100,12 @@ impl Core {
         &self,
         query: ReportQuery,
         format: String,
-        hindi: bool,
+        lang: String,
         made: String,
         path: String,
     ) -> Result<()> {
         let report = self.make_report(&query)?;
-        let lang = language(hindi);
+        let lang = language(&lang);
         let words = |k: &str| lang.text(k);
         let content = match format.as_str() {
             "pdf" => {
@@ -108,9 +120,9 @@ impl Core {
     }
 
     /// All records of the business as one Excel file.
-    pub fn export_everything(&self, hindi: bool, path: String) -> Result<()> {
+    pub fn export_everything(&self, lang: String, path: String) -> Result<()> {
         let tables = self.lock().export_tables()?;
-        let words = |k: &str| language(hindi).text(k);
+        let words = |k: &str| language(&lang).text(k);
         let content = to_xlsx(&tables, &words).map_err(|e| failed("export_failed", e))?;
         write(&path, &content)
     }
@@ -168,15 +180,9 @@ impl Core {
         let done = self
             .lock()
             .import(kind, &table.table, &options, file_name.as_deref())?;
-        let error = |e: s::RowError| ImportError {
-            // The title is row 1.
-            row: e.row as u32 + 2,
-            code: e.code.into(),
-            detail: e.detail,
-        };
         Ok(ImportOutcome {
             added: done.added as u32,
-            errors: done.errors.into_iter().map(error).collect(),
+            errors: done.errors.into_iter().map(Into::into).collect(),
         })
     }
     pub fn imports(&self) -> Result<Vec<ImportRun>> {
@@ -189,21 +195,21 @@ impl Core {
 }
 
 #[uniffi::export]
-pub fn report_names(hindi: bool) -> Vec<ReportName> {
+pub fn report_names(lang: String) -> Vec<ReportName> {
     let name = |r: s::ReportInfo| ReportName {
         key: r.key.into(),
-        title: language(hindi).text(r.key),
-        group: language(hindi).text(r.group),
+        title: language(&lang).text(r.key),
+        group: language(&lang).text(r.group),
         has_period: r.has_period,
     };
     s::report_list().into_iter().map(name).collect()
 }
 
 #[uniffi::export]
-pub fn import_fields(kind: ImportKind, hindi: bool) -> Vec<ImportField> {
+pub fn import_fields(kind: ImportKind, lang: String) -> Vec<ImportField> {
     let field = |key: &str| ImportField {
         key: key.into(),
-        title: language(hindi).text(match key {
+        title: language(&lang).text(match key {
             "tax" => "tax-rate",
             "balance" => "opening-balance",
             k => k,
@@ -215,7 +221,7 @@ pub fn import_fields(kind: ImportKind, hindi: bool) -> Vec<ImportField> {
 /// A file with products or customers, read but not saved.
 #[derive(uniffi::Object)]
 pub struct ImportTable {
-    table: read::Table,
+    pub(crate) table: read::Table,
 }
 
 #[uniffi::export]

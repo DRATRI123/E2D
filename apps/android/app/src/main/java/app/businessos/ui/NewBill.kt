@@ -26,13 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.CartLine
 import app.businessos.R
+import app.businessos.Reasons
 import kotlinx.coroutines.launch
 import uniffi.bos_core.BillPreview
 import uniffi.bos_core.ChargeLine
+import uniffi.bos_core.Discount
 import uniffi.bos_core.DocType
 import uniffi.bos_core.PaymentInput
 
@@ -105,6 +106,10 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                         SecondButton(stringResource(R.string.discount), Modifier.weight(1f)) { pick = Pick.Discount }
                     }
                 }
+                item {
+                    val needed = (preview as? Load.Ready)?.value?.prescriptionFor.orEmpty()
+                    PrescriptionPanel(cart.head.prescription, needed) { p -> scope.launch { cart.change { it.copy(prescription = p) } } }
+                }
                 item { OptionsPanel(cart.head) { pick = Pick.Options } }
                 item { Loaded(preview) { p -> if (p != null) TotalsPanel(p, cart.head.charges) } }
             }
@@ -133,7 +138,7 @@ private fun BillLinePanel(line: CartLine, total: Long?, onEdit: () -> Unit, onSt
     Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)) {
         AmountRow(line.product.name, total?.let(::rupees) ?: "…")
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Muted("${quantity(line.qty, line.product.unit)} × ${price(line.price)}", Modifier.weight(1f))
+            Muted("${quantity(line.qty, line.unit)} × ${price(line.price)}" + if (line.free > 0) " + " + stringResource(R.string.free_of, quantity(line.free, line.unit)) else "", Modifier.weight(1f))
             val name = line.product.name
             val less = stringResource(R.string.one_less, name)
             val more = stringResource(R.string.one_more, name)
@@ -155,6 +160,8 @@ private fun TotalsPanel(p: BillPreview, charges: List<ChargeLine>) = Panel {
         TotalsRows(p.totals)
         // SPEC: always say why this tax was chosen.
         Muted(stringResource(reasonText(p.reason)))
+        if (p.overLimit > 0) Text(stringResource(R.string.over_limit_by, rupees(p.overLimit)), color = LocalWarning.current)
+        if (p.expired.isNotEmpty()) Text(stringResource(R.string.expired_goods, p.expired.joinToString()), color = MaterialTheme.colorScheme.error)
         if (p.belowCost.isNotEmpty()) Text(stringResource(R.string.below_cost, p.belowCost.joinToString()), color = LocalWarning.current)
     }
 }
@@ -189,11 +196,12 @@ private fun SaveArea(state: Load<BillPreview?>, action: Action, onSaved: (String
     val payable = preview?.totals?.payable ?: 0
     val credit = if (isBill && useAdvance) minOf(party?.advancePaise ?: 0, payable) else 0
     val rest = payable - credit
+    val paid = if (split.isEmpty()) (if (method == null) 0 else rest) else split.sumOf { it.amountPaise }
 
-    fun save(oversell: String?) = action.run {
+    fun save(reasons: Reasons) = action.run {
         val one = method?.takeIf { rest > 0 }?.let { listOf(PaymentInput("", it.code, rest, "")) }
         val payments = if (!isBill) emptyList() else split.ifEmpty { one.orEmpty() }
-        onSaved(cart.sell(payments.map { it.copy(id = app.read { newId() }) }, credit, oversell))
+        onSaved(cart.sell(payments.map { it.copy(id = app.read { newId() }) }, credit, reasons))
     }
     BottomArea {
         ErrorBox(action.error)
@@ -221,18 +229,9 @@ private fun SaveArea(state: Load<BillPreview?>, action: Action, onSaved: (String
                 else -> stringResource(R.string.save_of, rupees(payable))
             },
             action, enabled = preview != null,
-        ) { if (preview != null && preview.short.isNotEmpty()) asking = true else save(null) }
+        ) { if (preview != null && preview.unusual(paid)) asking = true else save(Reasons()) }
     }
     if (splitting) SplitPayment(rest, split, { splitting = false }) { split = it }
-    if (asking && preview != null) {
-        var reason by rememberSaveable { mutableStateOf("") }
-        Ask(
-            stringResource(R.string.not_enough_title), stringResource(R.string.sell_anyway), { asking = false }, reason,
-            reason.isNotBlank(), stringResource(R.string.back), { save(reason) },
-        ) {
-            Text(stringResource(R.string.not_enough_text, preview.short.joinToString()))
-            Field(reason, { reason = it }, stringResource(R.string.reason), caps = KeyboardCapitalization.Sentences)
-        }
-    }
+    if (asking && preview != null) UnusualSale(preview, paid, { asking = false }) { save(it) }
     ClearErrorOn(action, preview)
 }

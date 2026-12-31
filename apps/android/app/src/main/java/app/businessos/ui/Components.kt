@@ -101,10 +101,10 @@ fun rupees(paise: Long): String = "₹\u00A0" + formatMoney(paise)
 fun quantity(e3: Long, unit: String): String = formatQuantity(e3) + "\u00A0" + unit
 
 @Composable
-fun isHindi(): Boolean = LocalConfiguration.current.locales[0].language == "hi"
+fun language(): String = LocalConfiguration.current.locales[0].language
 
 @Composable
-fun Choice.label(): String = if (isHindi()) nameHi else nameEn
+fun Choice.label(): String = if (language() == "hi") nameHi else nameEn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,11 +176,12 @@ fun Field(
     prefix: String? = null,
     suffix: String? = null,
     lines: Int = 1,
+    limit: Int = if (lines > 1) 500 else 200,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { onChange(it.take(if (lines > 1) 500 else 200)) },
+        onValueChange = { onChange(it.take(limit)) },
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(capitalization = caps, keyboardType = type),
@@ -424,7 +425,7 @@ fun day(iso: String): String = iso.split("-").reversed().joinToString("-")
 
 /** A word of the core in the app language, for example a document type. */
 @Composable
-fun word(key: String): String = label(key, isHindi())
+fun word(key: String): String = label(key, language())
 
 @Composable
 fun DocType.label(): String = word(name.lowercase().replace('_', '-'))

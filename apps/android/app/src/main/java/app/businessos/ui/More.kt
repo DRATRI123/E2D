@@ -49,6 +49,7 @@ fun MoreScreen(open: (String) -> Unit) {
     Screen(stringResource(R.string.tab_more), null) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             Setting(stringResource(R.string.money)) {}
+            MenuRow(stringResource(R.string.purchases), stringResource(R.string.purchases_help)) { open("purchases") }
             MenuRow(stringResource(R.string.payments), stringResource(R.string.payments_help)) { open("payments") }
             MenuRow(stringResource(R.string.expenses)) { open("expenses") }
             MenuRow(stringResource(R.string.reports)) { open("reports") }

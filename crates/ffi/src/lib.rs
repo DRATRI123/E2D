@@ -1,6 +1,9 @@
 //! The only surface that the Android app sees. It converts types and holds no business rules.
+mod books;
 mod files;
 mod remote;
+mod remote_more;
+mod tools;
 mod types;
 
 pub use types::*;
@@ -166,13 +169,6 @@ impl Core {
     pub fn product(&self, id: String) -> Result<Product> {
         Ok(self.lock().product(&id)?.into())
     }
-    pub fn product_by_barcode(&self, barcode: String) -> Result<Option<Scanned>> {
-        let found = self.lock().product_by_barcode(&barcode)?;
-        Ok(found.map(|(p, unit)| Scanned {
-            product: p.into(),
-            unit,
-        }))
-    }
     /// `after` holds the name and id of the last row already shown.
     pub fn products(&self, query: String, after: Cursor, limit: u32) -> Result<Vec<Product>> {
         Ok(list(self.lock().products(&query, cursor(&after), limit)?))
@@ -311,6 +307,15 @@ impl Core {
         let done = self.lock().save_purchase(&purchase)?;
         Ok(BillDetail::new(done, Language::English))
     }
+    /// Keeps the purchase that is being typed. None: nothing in work.
+    pub fn keep_purchase(&self, purchase: Option<PurchaseInput>) -> Result<()> {
+        Ok(self.lock().keep_purchase(purchase.as_ref())?)
+    }
+
+    pub fn kept_purchase(&self) -> Result<Option<PurchaseInput>> {
+        Ok(self.lock().kept_purchase()?)
+    }
+
     /// The next step of a purchase, or with `to` None the same goods in a new order.
     pub fn convert_purchase(&self, id: String, to: Option<DocType>) -> Result<PurchaseInput> {
         Ok(self.lock().convert_purchase(&id, to)?)
@@ -348,8 +353,8 @@ impl Core {
     pub fn close_document(&self, id: String, reason: String) -> Result<()> {
         Ok(self.lock().close_document(&id, &reason)?)
     }
-    pub fn bill(&self, id: String, hindi: bool) -> Result<BillDetail> {
-        Ok(BillDetail::new(self.lock().bill(&id)?, language(hindi)))
+    pub fn bill(&self, id: String, lang: String) -> Result<BillDetail> {
+        Ok(BillDetail::new(self.lock().bill(&id)?, language(&lang)))
     }
     /// Newest first. `after` is the id of the last row already shown.
     pub fn bills(
@@ -393,6 +398,7 @@ impl Core {
         Ok(NotePreview {
             totals: Totals::new(n.tax, 0, n.round_off, n.payable),
             against_bill: n.against_bill,
+            late_for_gst: n.late_for_gst,
         })
     }
     pub fn save_note(&self, note: NoteInput) -> Result<BillDetail> {
@@ -471,18 +477,14 @@ impl Core {
     }
 }
 
-pub(crate) fn language(hindi: bool) -> Language {
-    if hindi {
-        Language::Hindi
-    } else {
-        Language::English
-    }
+pub(crate) fn language(code: &str) -> Language {
+    Language::parse(code)
 }
 
 /// Word of a report or document in the language of the app. An unknown key comes back as it is.
 #[uniffi::export]
-pub fn label(key: String, hindi: bool) -> String {
-    language(hindi).text(&key)
+pub fn label(key: String, lang: String) -> String {
+    language(&lang).text(&key)
 }
 
 /// Moves a date by some days, for due dates and report periods.

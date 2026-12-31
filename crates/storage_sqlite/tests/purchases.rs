@@ -369,3 +369,18 @@ fn goods_go_back_and_money_follows() {
     assert!(m.party.is_supplier && m.party.is_customer);
     x.assert_sound();
 }
+
+#[test]
+fn an_unfinished_purchase_is_kept() {
+    let mut x = shop("regular");
+    let p = x.product("Triphala", 90, 0, 0, "GST5");
+    let sup = x.supplier("Agency", GUJARAT, None);
+    assert!(x.s.kept_purchase().unwrap().is_none());
+    let typed = x.buy(&sup, "A-1", &[(&p, 100, 50)]);
+    x.s.keep_purchase(Some(&typed)).unwrap();
+    let kept = x.s.kept_purchase().unwrap().unwrap();
+    assert_eq!((kept.id, kept.ref_number), (typed.id, "A-1".to_string()));
+    assert_eq!(kept.lines[0].qty_e3, 100_000);
+    x.s.keep_purchase(None).unwrap();
+    assert!(x.s.kept_purchase().unwrap().is_none());
+}

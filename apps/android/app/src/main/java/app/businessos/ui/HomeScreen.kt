@@ -126,6 +126,7 @@ private fun Alert(name: String, tone: Tone, text: String, onClick: () -> Unit) =
 private enum class Quick(@StringRes val label: Int, val route: String, val type: DocType? = null) {
     Quotation(R.string.make_quotation, "newbill", DocType.QUOTATION),
     PaymentIn(R.string.payment_in, "parties"),
+    Purchase(R.string.purchases, "purchases"),
     Expense(R.string.expense, "expense"),
     Challan(R.string.make_challan, "newbill", DocType.DELIVERY_CHALLAN),
     Order(R.string.make_order, "newbill", DocType.SALES_ORDER),

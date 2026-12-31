@@ -5,7 +5,7 @@ use bos_render::Language;
 use bos_reports::{Cell, Report as CoreReport};
 use bos_storage_sqlite as s;
 
-pub use crate::remote::*;
+pub use crate::{files::ImportTable, remote::*, remote_more::*};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -97,6 +97,8 @@ pub struct Scanned {
     pub product: Product,
     /// Empty is the product's own unit.
     pub unit: String,
+    /// Weight from the label of a scale.
+    pub qty_e3: Option<i64>,
 }
 
 impl From<ProductDetails> for s::ProductInput {
@@ -321,6 +323,8 @@ pub struct NotePreview {
     pub totals: Totals,
     /// Part that lowers the dues of the bill. The rest is refunded or stays as credit.
     pub against_bill: i64,
+    /// Too late to lower the GST of the bill: the last day was this.
+    pub late_for_gst: Option<Date>,
 }
 
 #[derive(uniffi::Record)]
@@ -601,6 +605,17 @@ pub struct ImportError {
     pub row: u32,
     pub code: String,
     pub detail: String,
+}
+
+impl From<s::RowError> for ImportError {
+    fn from(e: s::RowError) -> Self {
+        Self {
+            // The title is row 1.
+            row: e.row as u32 + 2,
+            code: e.code.into(),
+            detail: e.detail,
+        }
+    }
 }
 
 #[derive(uniffi::Record)]

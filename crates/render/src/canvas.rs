@@ -305,7 +305,7 @@ fn draw(s: &mut krilla::surface::Surface, op: &Op) {
             s.set_stroke(None);
             let mut x = *x;
             for run in runs(text) {
-                let font = typeface(style.bold).font.clone();
+                let font = typeface(run, style.bold).font.clone();
                 let at = Point::from_xy(x, *y);
                 s.draw_text(at, font, style.size, run, false, TextDirection::LeftToRight);
                 x += width(run, style.size, style.bold);

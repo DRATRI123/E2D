@@ -100,7 +100,7 @@ fn main() {
     measure("A4 PDF with 20 lines", |_| {
         bill_pdf(
             &print,
-            Language::Both,
+            Language::BOTH,
             &Default::default(),
             &Pictures::default(),
             1,

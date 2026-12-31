@@ -182,6 +182,15 @@ fun errorText(context: Context, e: Throwable): String {
         "total_differs" -> R.string.err_total_differs
         "transfer_serials" -> R.string.err_transfer_serials
         "costing_locked" -> R.string.err_costing_locked
+        "coupon_not_valid" -> R.string.err_coupon_not_valid
+        "over_limit" -> R.string.err_over_limit
+        "not_balanced" -> R.string.err_not_balanced
+        "protected_account" -> R.string.err_protected_account
+        "account_in_use" -> R.string.err_account_in_use
+        "shift_open" -> R.string.err_shift_open
+        "year_not_ready" -> R.string.err_year_not_ready
+        "on_statement" -> R.string.err_on_statement
+        "prescription_needed" -> R.string.err_prescription_needed
         "not_found" -> R.string.err_not_found
         else -> return context.getString(R.string.err_other, "${e.code} ${e.detail}")
     }
@@ -211,7 +220,7 @@ private fun fieldName(context: Context, field: String): String = when (field) {
     "tax" -> R.string.gst_rate
     "lut" -> R.string.lut
     "picture" -> R.string.picture
-    "customer" -> R.string.customer
+    "customer", "party" -> R.string.customer
     "payment_method" -> R.string.paid_by
     "date" -> R.string.date
     "batch_no" -> R.string.batch_no
@@ -226,5 +235,38 @@ private fun fieldName(context: Context, field: String): String = when (field) {
     "parts" -> R.string.parts
     "tracking" -> R.string.tracking
     "source" -> R.string.source
+    "coupon" -> R.string.coupon
+    "account" -> R.string.account
+    "account_kind" -> R.string.account_kind
+    "last4" -> R.string.last4
+    "bank_columns" -> R.string.bank_columns
+    "bank_account" -> R.string.bank_account
+    "voucher" -> R.string.voucher
+    "bank_line" -> R.string.bank_line
+    "entry" -> R.string.entry
+    "shift" -> R.string.shift
+    "record" -> R.string.record
+    "pin" -> R.string.pin
+    "irn" -> R.string.irn
+    "eway_number" -> R.string.eway_number
+    "ack_number" -> R.string.ack_number
+    "distance" -> R.string.distance
+    "vehicle" -> R.string.vehicle
+    "form" -> R.string.form
+    "schedule" -> R.string.schedule
+    "ayurveda_kind" -> R.string.ayurveda_kind
+    "shelf_life" -> R.string.shelf_life
+    "batch_tracking" -> R.string.batch_tracking
+    "scale" -> R.string.scale
+    "attachments" -> R.string.attachments
+    "item" -> R.string.item
+    "barcode" -> R.string.barcode
+    "discount" -> R.string.discount
+    "notes" -> R.string.notes
+    "cheque" -> R.string.cheque
+    "patient" -> R.string.patient
+    "prescriber" -> R.string.prescriber
+    "prescriber_address" -> R.string.prescriber_address
+    "prescribed_on" -> R.string.prescribed_on
     else -> null
 }?.let(context::getString) ?: field

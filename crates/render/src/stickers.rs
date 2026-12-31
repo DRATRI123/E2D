@@ -98,7 +98,7 @@ fn one(c: &mut Canvas, l: &PriceLabel, lang: Language, at: (f32, f32), size: (f3
         let w = width(&drawable(t), s.size, s.bold);
         c.left(at.0 + edge + (inner - w).max(0.0) / 2.0, y, s, t);
     };
-    let name = if lang == Language::Hindi && !l.name_alt.is_empty() {
+    let name = if matches!(lang, Language::Local(_)) && !l.name_alt.is_empty() {
         &l.name_alt
     } else {
         &l.name

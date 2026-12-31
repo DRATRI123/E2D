@@ -11,7 +11,7 @@ mod table;
 mod text;
 
 pub use bos_documents::CopyMark;
-pub use labels::Language;
+pub use labels::{Language, Tongue};
 pub use parts::{share_text, upi_link};
 pub use stickers::{LabelPaper, stickers_pdf};
 pub use table::report_pdf;
@@ -137,10 +137,10 @@ pub fn receipt_pdf(r: &PrintReceipt, lang: Language, paper: Paper) -> Result<Vec
         &t("amount"),
         &format!("₹{}", money(r.amount)),
     );
-    if lang != Language::English {
+    if lang.amount_words().0 {
         out.text(text, &words::hindi(r.amount));
     }
-    if lang != Language::Hindi {
+    if lang.amount_words().1 {
         out.text(text, &words::english(r.amount));
     }
     out.text(

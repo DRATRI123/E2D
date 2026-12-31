@@ -41,10 +41,10 @@ private fun registrations(name: (Int) -> String) = listOf(
 /** Each language is written in its own letters, so it can be found by anyone. */
 @Composable
 fun LanguageChips() {
-    val hindi = isHindi()
+    val now = language()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((code, name) in listOf("en" to "English", "hi" to "हिन्दी")) FilterChip(
-            selected = (code == "hi") == hindi,
+            selected = code == now,
             onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code)) },
             label = { Text(name) },
         )
