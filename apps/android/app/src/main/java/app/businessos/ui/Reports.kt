@@ -194,7 +194,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
     val hindi = isHindi()
     val action = rememberAction()
     val files by rememberLoad {
-        withContext(Dispatchers.IO) { exportFolder(context).listFiles().orEmpty().sortedByDescending { it.lastModified() } }
+        withContext(Dispatchers.IO) { exportFolder(context, demo).listFiles(File::isFile).orEmpty().sortedByDescending { it.lastModified() } }
     }
     var chosen by remember { mutableStateOf<File?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->

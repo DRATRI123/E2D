@@ -70,6 +70,7 @@ fn sample(lines: usize) -> PrintBill {
             paid: 10_000,
             ..Default::default()
         },
+        left: 56_400 * n - 10_000,
         cancelled: false,
     }
 }
@@ -219,10 +220,9 @@ fn upi_link_has_the_amount_due() {
         share_text(&b, Language::English),
         "Asha Ayurved Bhandar\nTax Invoice A1/26-27/00042\nDate: 30-12-2026\nTotal: ₹564.00\nBalance due: ₹464.00\nUPI: asha@okaxis"
     );
-    b.extras.paid = b.payable;
-    assert_eq!(upi_link(&b), None);
-    b.extras.paid = 0;
-    b.doc_type = DocType::Quotation;
+    b.left = 1_050;
+    assert!(upi_link(&b).unwrap().contains("&am=10.50&"));
+    b.left = 0;
     assert_eq!(upi_link(&b), None);
 }
 

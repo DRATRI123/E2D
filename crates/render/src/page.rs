@@ -485,7 +485,8 @@ impl Page<'_> {
                 by = c.block(x, by + 13.0, room, BODY, bank);
             }
             if !b.extras.upi_id.is_empty() && link.is_some() {
-                by = c.block(x, by, room, BODY, &format!("UPI: {}", b.extras.upi_id));
+                let text = format!("UPI: {}\n₹{}", b.extras.upi_id, money(b.left));
+                by = c.block(x, by, room, BODY, &text);
             }
         }
         let (name, _) = both_names(&b.seller.name, &b.seller.name_alt, self.lang);

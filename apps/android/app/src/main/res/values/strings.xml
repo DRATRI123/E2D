@@ -125,6 +125,7 @@
     <string name="cheque">Cheque</string>
     <string name="not_paid_yet">Not paid yet</string>
     <string name="paid">Paid</string>
+    <string name="settled">Settled</string>
     <string name="unpaid">Not paid</string>
     <string name="part_paid">%1$s left</string>
     <string name="cancelled">Cancelled</string>
@@ -288,7 +289,7 @@
     <string name="date">Date</string>
     <string name="delete_file">Delete this file</string>
     <string name="demo_banner">SAMPLE DATA. Not your business.</string>
-    <string name="design_help">These settings change only the look. What is written on a saved bill never changes.</string>
+    <string name="design_help">These settings change only the look. What is written on a saved bill never changes. The logo and the signature go on new bills.</string>
     <string name="details">Details</string>
     <string name="document_saved">Saved</string>
     <string name="downloads">Downloads</string>

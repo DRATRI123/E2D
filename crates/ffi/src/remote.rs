@@ -41,6 +41,7 @@ pub enum DocStatus {
     Unpaid,
     PartlyPaid,
     Paid,
+    Settled,
     Overdue,
     Open,
     PartlyDone,

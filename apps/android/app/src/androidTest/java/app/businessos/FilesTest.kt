@@ -81,7 +81,7 @@ class FilesTest {
         assertTrue(runBlocking { state.read { products("arjuna test", null, 5u) } }.isEmpty())
         tap(text(R.string.save_error_rows))
         waitFor("errors-items.csv")
-        val errors = File(exportFolder(app), "errors-items.csv")
+        val errors = File(exportFolder(app, false), "errors-items.csv")
         assertTrue(errors.readText().contains("Bad Price Oil"))
         errors.delete()
         instrumentation.runOnMainSync { ui.activity.onBackPressedDispatcher.onBackPressed() }

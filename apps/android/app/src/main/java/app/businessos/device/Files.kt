@@ -24,8 +24,9 @@ import java.io.File
 import java.io.FileOutputStream
 import uniffi.bos_core.CoreException
 
-/** Finished exports wait here, inside the app, until the owner shares or deletes them. */
-fun exportFolder(context: Context) = File(context.filesDir, "exports").apply { mkdirs() }
+/** Finished exports wait here, inside the app, until the owner shares or deletes them. Sample files stay apart. */
+fun exportFolder(context: Context, demo: Boolean) =
+    File(context.filesDir, if (demo) "exports/demo" else "exports").apply { mkdirs() }
 
 /** Papers waiting to be shared live in the cache. Older ones are removed first. */
 fun paperFile(context: Context, name: String): File {

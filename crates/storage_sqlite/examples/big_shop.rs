@@ -3,7 +3,7 @@
 mod common;
 
 use bos_render::{Language, Pictures, bill_pdf};
-use bos_storage_sqlite::BillFilter;
+use bos_storage_sqlite::{BillFilter, report_list};
 use common::*;
 use std::hint::black_box;
 use std::time::Instant;
@@ -107,10 +107,37 @@ fn main() {
         )
         .unwrap()
     });
+    // Reports of one month and the backup are slower, so each runs once.
+    let once = |name: &str, t: Instant| {
+        println!("| {name} | {:.0} | |", t.elapsed().as_secs_f64() * 1000.0);
+    };
+    let today = x.s.today();
+    let mut slowest = (0.0, "");
+    for (key, _) in report_list() {
+        let t = Instant::now();
+        black_box(x.s.report(key, today.add_days(-29), today, true).unwrap());
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        if ms > slowest.0 {
+            slowest = (ms, key);
+        }
+    }
+    println!(
+        "| Slowest report of 30 days: {} | {:.0} | |",
+        slowest.1, slowest.0
+    );
+    x.s.set_backup_password("correct horse").unwrap();
+    let file = x.path.with_extension("bosbackup");
+    let t = Instant::now();
+    x.s.backup_job().unwrap().run(&file).unwrap();
+    once("Make a backup and check it", t);
+    println!(
+        "| Size of the backup: {} MB | | |",
+        std::fs::metadata(&file).unwrap().len() / 1_000_000
+    );
     let t = Instant::now();
     let problems = x.s.check_data().unwrap();
     println!(
-        "| Check my data (once) | {:.0} | |\n\nProblems found: {}. File size: {} MB",
+        "| Check my data | {:.0} | |\n\nProblems found: {}. File size: {} MB",
         t.elapsed().as_secs_f64() * 1000.0,
         problems.len(),
         std::fs::metadata(&x.path).unwrap().len() / 1_000_000

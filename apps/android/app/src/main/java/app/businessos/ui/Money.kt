@@ -35,7 +35,7 @@ fun PaymentsScreen(onBack: () -> Unit, open: (String) -> Unit) {
 
 @Composable
 fun PaymentRow(p: PaymentListRow, onClick: () -> Unit) =
-    ListRow(p.partyName.ifEmpty { stringResource(R.string.walk_in) }, "${p.number}\n${day(p.date)} · ${methodName(p.method)}", onClick) {
+    ListRow(p.partyName.ifEmpty { stringResource(R.string.walk_in) }, listOf(p.number, "${day(p.date)} · ${methodName(p.method)}").filter { it.isNotEmpty() }.joinToString("\n"), onClick) {
         Text((if (p.incoming) "" else "− ") + rupees(p.amountPaise))
         when {
             p.cancelled -> StatusChip(stringResource(R.string.cancelled), Tone.Plain)
@@ -51,7 +51,7 @@ fun PaymentScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
     val action = rememberAction()
     val state by rememberLoad(id) { read { payment(id) to setting("printer").orEmpty() } }
     var cancelling by remember { mutableStateOf(false) }
-    FormScreen((state as? Load.Ready)?.value?.first?.number.orEmpty(), onBack) {
+    FormScreen((state as? Load.Ready)?.value?.first?.number.orEmpty().ifEmpty { stringResource(R.string.payments) }, onBack) {
         Loaded(state) { (p, printer) ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Panel {

@@ -458,8 +458,9 @@ fn cell(kind: Kind, v: ValueRef) -> Result<Cell> {
     })
 }
 
-fn total(columns: &[(&str, Kind, bool)], rows: &[Row]) -> Vec<Cell> {
-    if rows.is_empty() || !columns.iter().any(|c| c.2) {
+fn total(d: &Def, rows: &[Row]) -> Vec<Cell> {
+    let columns = d.columns;
+    if !columns.iter().any(|c| c.2) {
         return vec![];
     }
     let mut out: Vec<Cell> = columns
@@ -484,7 +485,13 @@ fn total(columns: &[(&str, Kind, bool)], rows: &[Row]) -> Vec<Cell> {
         })
         .collect();
     if out[0] == Cell::Empty {
-        out[0] = Cell::Label("total".into());
+        // Income less expenses has a name of its own.
+        let name = if d.key == "profit-loss" {
+            "net-profit"
+        } else {
+            "total"
+        };
+        out[0] = Cell::Label(name.into());
     }
     out
 }
@@ -540,7 +547,11 @@ impl Store {
                     kind: c.1,
                 })
                 .collect(),
-            totals: total(d.columns, &rows),
+            totals: if rows.is_empty() {
+                vec![]
+            } else {
+                total(d, &rows)
+            },
             rows,
             previous: vec![],
             link: d.link,
@@ -560,7 +571,7 @@ impl Store {
         if compare && d.time == Period {
             let days = to.days() - from.days() + 1;
             let before = self.rows(d, from.add_days(-days), from.add_days(-1))?;
-            r.previous = total(d.columns, &before);
+            r.previous = total(d, &before);
         }
         Ok(r)
     }

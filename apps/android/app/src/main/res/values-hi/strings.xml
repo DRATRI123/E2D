@@ -124,6 +124,7 @@
     <string name="cheque">चेक</string>
     <string name="not_paid_yet">पैसा बाकी</string>
     <string name="paid">भुगतान हुआ</string>
+    <string name="settled">हिसाब पूरा</string>
     <string name="unpaid">पैसा बाकी</string>
     <string name="part_paid">%1$s बाकी</string>
     <string name="cancelled">रद्द</string>
@@ -287,7 +288,7 @@
     <string name="date">तारीख</string>
     <string name="delete_file">यह फ़ाइल हटाएँ</string>
     <string name="demo_banner">नमूना डेटा। यह आपका व्यवसाय नहीं है।</string>
-    <string name="design_help">ये सेटिंग सिर्फ़ रूप बदलती हैं। सेव किए बिल पर लिखी बातें कभी नहीं बदलतीं।</string>
+    <string name="design_help">ये सेटिंग सिर्फ़ रूप बदलती हैं। सेव किए बिल पर लिखी बातें कभी नहीं बदलतीं। लोगो और हस्ताक्षर नए बिलों पर आते हैं।</string>
     <string name="details">विवरण</string>
     <string name="document_saved">सेव हो गया</string>
     <string name="downloads">डाउनलोड</string>

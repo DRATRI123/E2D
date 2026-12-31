@@ -114,6 +114,8 @@ pub enum DocStatus {
     Unpaid,
     PartlyPaid,
     Paid,
+    /// Nothing is left, but not all of it came as money: a return or a write-off is part of it.
+    Settled,
     Overdue,
     /// Quotations, orders and challans: how much has been turned into the next document.
     Open,
@@ -136,6 +138,8 @@ pub struct Progress {
     pub payable: Paise,
     /// Paid part of a bill, or used part of a credit note.
     pub settled: Paise,
+    /// Part of `settled` that came from credit notes and write-offs.
+    pub without_money: Paise,
     pub due_date: Option<Date>,
     /// Quantity on the document and the part that was turned into later documents.
     pub quantity: i64,
@@ -153,6 +157,7 @@ pub fn status(t: DocType, p: Progress, today: Date) -> DocStatus {
         _ if t.converts() && p.converted > 0 => DocStatus::PartlyDone,
         _ if t.is_offer() && late => DocStatus::Expired,
         _ if t.converts() => DocStatus::Open,
+        _ if p.settled >= p.payable && p.without_money > 0 => DocStatus::Settled,
         _ if p.settled >= p.payable => DocStatus::Paid,
         _ if late => DocStatus::Overdue,
         _ if p.settled > 0 => DocStatus::PartlyPaid,
@@ -205,6 +210,8 @@ pub struct PrintBill {
     pub notes: String,
     pub terms: String,
     pub extras: Extras,
+    /// Still to pay when this was read. The only number here that changes after the bill is final.
+    pub left: Paise,
     pub cancelled: bool,
 }
 
@@ -370,6 +377,10 @@ mod tests {
         assert_eq!(at(TaxInvoice, &|_| ()), DocStatus::Unpaid);
         assert_eq!(at(TaxInvoice, &|p| p.settled = 40), DocStatus::PartlyPaid);
         assert_eq!(at(TaxInvoice, &|p| p.settled = 100), DocStatus::Paid);
+        assert_eq!(
+            at(TaxInvoice, &|p| (p.settled, p.without_money) = (100, 30)),
+            DocStatus::Settled
+        );
         assert_eq!(at(TaxInvoice, &|p| p.due_date = late), DocStatus::Overdue);
         assert_eq!(
             at(TaxInvoice, &|p| p.due_date = Some(today)),

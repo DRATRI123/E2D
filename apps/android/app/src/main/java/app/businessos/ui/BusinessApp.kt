@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +136,7 @@ private fun Main() {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    var listed by rememberSaveable { mutableStateOf(DocType.TAX_INVOICE) }
     val onTab = Tab.entries.any { it.route == route }
     Scaffold(
         // Each screen has its own top bar and handles the system bars itself.
@@ -150,33 +152,35 @@ private fun Main() {
             }
         },
         floatingActionButton = {
-            val newBill = stringResource(R.string.new_bill)
+            // On the list of quotations it makes a quotation, and so on. Everywhere else a bill.
+            val type = if (route == Tab.Bills.route) listed else DocType.TAX_INVOICE
+            val label = if (type == DocType.TAX_INVOICE) stringResource(R.string.new_bill) else type.label()
             if (onTab && route != "more") ExtendedFloatingActionButton(
                 // The library hides the text from screen readers, so the name is given here.
-                modifier = Modifier.semantics { contentDescription = newBill },
+                modifier = Modifier.semantics { contentDescription = label },
                 onClick = {
                     scope.launch {
-                        // A half-made quotation is held, so that New bill always makes a bill.
-                        if (app.cart.head.docType != DocType.TAX_INVOICE) app.cart.start(DocType.TAX_INVOICE)
+                        // A half-made quotation is held, so that the button always makes what it says.
+                        if (app.cart.head.docType != type) app.cart.start(type)
                         nav.navigate("newbill")
                     }
                 },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(newBill) },
+                text = { Text(label) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
         },
-    ) { pad -> Routes(nav, pad) }
+    ) { pad -> Routes(nav, pad) { listed = it } }
 }
 
 @Composable
-private fun Routes(nav: NavHostController, pad: PaddingValues) {
+private fun Routes(nav: NavHostController, pad: PaddingValues, onList: (DocType) -> Unit) {
     val back: () -> Unit = { nav.popBackStack() }
     NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
         val open: (String) -> Unit = { if (Tab.entries.any { t -> t.route == it }) nav.tab(it) else nav.navigate(it) }
         composable("home") { HomeScreen(open) }
-        composable("bills") { BillsScreen(nav::navigate) }
+        composable("bills") { BillsScreen(onList, nav::navigate) }
         composable("products") { ProductsScreen(nav::navigate) }
         composable("parties") { PartiesScreen(nav::navigate) }
         composable("more") { MoreScreen(nav::navigate) }

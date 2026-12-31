@@ -107,8 +107,8 @@ pub fn sums(b: &PrintBill, lang: Language) -> Vec<(String, i64)> {
     rows.into_iter().map(|(k, v)| (lang.text(k), v)).collect()
 }
 
-/// Amount still to pay for this bill when it was made.
-pub fn due(b: &PrintBill) -> i64 {
+/// Amount still to pay for this bill when it was made. The printed bill keeps saying this.
+fn due(b: &PrintBill) -> i64 {
     if b.doc_type.is_bill() && !b.cancelled {
         (b.payable - b.extras.paid).max(0)
     } else {
@@ -133,11 +133,11 @@ pub fn money_rows(b: &PrintBill, lang: Language) -> Vec<(String, i64)> {
     rows.into_iter().map(|(k, v)| (lang.text(k), v)).collect()
 }
 
-/// Payment request with the exact amount. A scanned code is no proof that the money arrived.
+/// Payment request for what is left now, so that a second print never asks for money twice. A scanned code is no proof that the money arrived.
 pub fn upi_link(b: &PrintBill) -> Option<String> {
     let e = &b.extras;
-    let amount = due(b);
-    if e.upi_id.is_empty() || amount == 0 {
+    let amount = b.left;
+    if e.upi_id.is_empty() || amount <= 0 {
         return None;
     }
     let name = if e.upi_name.is_empty() {
@@ -174,10 +174,10 @@ pub fn share_text(b: &PrintBill, lang: Language) -> String {
     let mut out = vec![seller, format!("{} {}", title(b.doc_type, lang), b.number)];
     out.push(format!("{}: {}", lang.text("date"), b.date.indian()));
     out.push(format!("{}: ₹{}", lang.text("total"), money(b.payable)));
-    if b.extras.paid != 0 && due(b) != 0 {
-        out.push(format!("{}: ₹{}", lang.text("balance-due"), money(due(b))));
+    if b.left > 0 && b.left != b.payable {
+        out.push(format!("{}: ₹{}", lang.text("balance-due"), money(b.left)));
     }
-    if due(b) != 0 && !b.extras.upi_id.is_empty() {
+    if b.left > 0 && !b.extras.upi_id.is_empty() {
         out.push(format!("UPI: {}", b.extras.upi_id));
     }
     out.join("\n")

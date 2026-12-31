@@ -107,6 +107,7 @@ class AppState(private val app: Context) {
     suspend fun openDemo() = finish {
         val sample = withContext(Dispatchers.IO) {
             app.deleteDatabase("demo.db")
+            exportFolder(app, true).deleteRecursively()
             val path = app.getDatabasePath("demo.db").path
             val key = databaseKey(app, true)
             createDemo(path, key)
@@ -121,7 +122,10 @@ class AppState(private val app: Context) {
         unlocked = false
         switchTo(checkNotNull(real), false)
         sample?.close()
-        withContext(Dispatchers.IO) { app.deleteDatabase("demo.db") }
+        withContext(Dispatchers.IO) {
+            app.deleteDatabase("demo.db")
+            exportFolder(app, true).deleteRecursively()
+        }
     }
 
     private suspend fun switchTo(next: Core, isDemo: Boolean) {
@@ -135,6 +139,7 @@ class AppState(private val app: Context) {
     fun export(title: String, make: Core.(String) -> Unit) {
         val name = title.replace(Regex("[\\\\/:*?\"<>|]"), "-")
         val job = Job(name)
+        val folder = exportFolder(app, demo)
         jobs.add(job)
         work.launch {
             try {
@@ -142,7 +147,7 @@ class AppState(private val app: Context) {
                     val part = File(app.cacheDir, "export-$name")
                     try {
                         make(part.path)
-                        part.copyTo(File(exportFolder(app), name), overwrite = true)
+                        part.copyTo(File(folder, name), overwrite = true)
                     } finally {
                         part.delete()
                     }

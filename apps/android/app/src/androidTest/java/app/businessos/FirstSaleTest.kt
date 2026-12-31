@@ -21,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.bos_core.BillFilter
+import uniffi.bos_core.DocType
 import uniffi.bos_core.Group
 
 /** SPEC scenario 1 through the real screens, with the real encrypted database. */
@@ -75,5 +76,15 @@ class FirstSaleTest {
             val pdf = state.read { billPdf(bill.row.id, "both", docSettings().print, 1u) }
             assertEquals("%PDF", String(pdf.copyOf(4)))
         }
+
+        // On the list of quotations the big button makes a quotation.
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        tap(text(R.string.tab_bills))
+        tap(text(R.string.list_offers))
+        val quotation = uniffi.bos_core.label("quotation", false)
+        ui.waitUntil(60_000) { ui.onAllNodesWithContentDescription(quotation).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription(quotation).performClick()
+        waitFor(text(R.string.add_items))
+        assertEquals(DocType.QUOTATION, state.cart.head.docType)
     }
 }

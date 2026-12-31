@@ -101,7 +101,9 @@ const BILL_ROW: &str = "SELECT d.id,d.doc_type,d.number,d.doc_date,d.due_date,d.
     CASE WHEN d.doc_type IN ('quotation','estimate','pro_forma','sales_order','delivery_challan') THEN
       (SELECT coalesce(sum(l.qty_e3),0) FROM document_items i JOIN document_links l ON l.from_item_id=i.id
          JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
-       WHERE i.document_id=d.id AND l.relation='converted' AND ts.cancelled_ms IS NULL) ELSE 0 END
+       WHERE i.document_id=d.id AND l.relation='converted' AND ts.cancelled_ms IS NULL) ELSE 0 END,
+    (SELECT coalesce(sum(x.amount_paise),0) FROM settlements x
+      WHERE x.debit_document_id=d.id AND x.credit_document_id IS NOT NULL)
     FROM documents d CROSS JOIN document_status s ON s.document_id=d.id";
 
 pub(crate) fn date_col(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Date> {
@@ -131,6 +133,7 @@ fn bill_row(r: &rusqlite::Row, today: Date) -> rusqlite::Result<BillRow> {
         due_date,
         quantity: r.get(10)?,
         converted: r.get(11)?,
+        without_money: r.get(12)?,
     };
     Ok(BillRow {
         id: r.get(0)?,
@@ -215,7 +218,11 @@ impl Store {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
         let t = row.doc_type;
-        let print = print_bill(&self.conn, id, row.status == DocStatus::Cancelled)?;
+        let cancelled = row.status == DocStatus::Cancelled;
+        let mut print = print_bill(&self.conn, id, cancelled)?;
+        if t.is_bill() && !cancelled {
+            print.left = row.payable_paise - row.paid_paise;
+        }
         let profit_paise = if t.is_bill() {
             let cost: i64 = self.conn.query_row(
                 "SELECT coalesce(sum(cost_paise),0) FROM document_items WHERE document_id=?1",
@@ -425,6 +432,7 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
                 notes: r.get(15)?,
                 terms: r.get(16)?,
                 extras,
+                left: 0,
                 cancelled,
             })
         },

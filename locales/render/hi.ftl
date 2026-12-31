@@ -107,6 +107,7 @@ document = दस्तावेज़
 customer = ग्राहक
 unit = इकाई
 cost = लागत
+net-profit = शुद्ध लाभ
 profit = लाभ
 due = बाकी
 days-0-30 = 0-30 दिन

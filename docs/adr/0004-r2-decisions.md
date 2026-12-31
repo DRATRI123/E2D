@@ -9,6 +9,7 @@ Status: accepted. Date: 2026-12-31.
 | Every payment, credit note, advance and write-off is a credit. Every bill, debit note, earlier balance and refund is a debit. The table `settlements` says which credit paid which debit | One rule answers "what is left?" for all documents. An undo adds a negative row; nothing is changed or deleted |
 | Money that is not used for a bill is an advance: account 2000, a debt of the shop, not income | SPEC section 16 |
 | A walk-in buyer has no account. Their payment is always used in full, and a credit note is paid back at once | There is nobody to keep an advance for |
+| A bill that was closed partly by a return or write-off says "Settled", not "Paid" | "Paid" must mean that money came |
 | Cancelling a paid bill asks: keep the money as an advance, or give it back | Replaces the R1 rule that such a bill cannot be cancelled |
 | The earlier balance from before the app is its own document with its own number | It can be paid like a bill, but it is not a sale |
 
@@ -30,7 +31,7 @@ Status: accepted. Date: 2026-12-31.
 | Bank, UPI ID, logo, signature, terms and earlier balance are stored with each final bill | An old bill must say what it said on its day |
 | Paper, colour and what is shown come from the present settings | They change the look, not the content. The same settings always give the same file |
 | Receipt printers get a picture, in strips of 128 dots | Most of these printers have no Hindi letters and little memory |
-| The UPI code holds the exact amount and bill number. It never marks a bill as paid | A scan is not proof of payment |
+| The UPI code asks for what is left today, also on a second print. The amounts printed as text stay as on the first day. It never marks a bill as paid | Nobody pays twice by scanning an old bill. A scan is not proof of payment |
 | A damaged logo is left out and the bill still prints | The bill matters more |
 | QR codes are made by `qrcodegen` (MIT, no other parts, about 1,000 lines) | Small and widely used |
 

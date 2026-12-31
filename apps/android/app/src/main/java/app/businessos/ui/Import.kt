@@ -114,7 +114,7 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     action.run {
                         val reasons = r.errors.map { errorText(context, CoreException.Failed(it.code, it.detail)) }
                         withContext(Dispatchers.IO) {
-                            File(exportFolder(context), "errors-${fileName.substringBeforeLast('.')}.csv").writeBytes(t.errorFile(problem, r.errors, reasons))
+                            File(exportFolder(context, app.demo), "errors-${fileName.substringBeforeLast('.')}.csv").writeBytes(t.errorFile(problem, r.errors, reasons))
                         }
                         app.changed()
                         open("downloads")

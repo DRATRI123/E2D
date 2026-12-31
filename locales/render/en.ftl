@@ -107,6 +107,7 @@ document = Document
 customer = Customer
 unit = Unit
 cost = Cost
+net-profit = Net profit
 profit = Profit
 due = Due
 days-0-30 = 0-30 days

@@ -119,6 +119,7 @@ fun Onboarding() {
 @Composable
 fun BranchesScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
+    val context = LocalContext.current
     val action = rememberAction()
     val state by rememberLoad { read { branches() } }
     FormScreen(stringResource(R.string.gst_places), onBack) {
@@ -129,7 +130,8 @@ fun BranchesScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 for (r in rows) Panel(onClick = { if (!r.current) action.run { app.write { switchBranch(r.id) } } }) {
                     Column(Modifier.padding(16.dp)) {
                         Text(r.name, style = MaterialTheme.typography.titleSmall)
-                        Muted(r.gstin.ifEmpty { stringResource(R.string.reg_none) })
+                        Muted(registrations(context::getString).first { it.code == r.registration }.nameEn)
+                        if (r.gstin.isNotEmpty()) Muted(r.gstin)
                         if (r.current) StatusChip(stringResource(R.string.in_use), Tone.Good)
                         else Muted(stringResource(R.string.tap_to_switch))
                     }

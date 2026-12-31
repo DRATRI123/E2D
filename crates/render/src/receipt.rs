@@ -183,6 +183,7 @@ pub(crate) fn layout(
         r.c.y = y + side + 8.0;
         r.middle(TEXT, &t("scan-to-pay"));
         r.middle(TEXT, &b.extras.upi_id);
+        r.middle(TEXT, &format!("₹{}", money(b.left)));
     }
     if o.bank {
         r.middle(TEXT, &b.extras.bank);

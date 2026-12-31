@@ -68,7 +68,8 @@ fn scenario_4_part_returns_add_up_to_the_bill() {
         assert_eq!(account(&raw, zero), 0, "{zero}");
     }
     assert_eq!(account(&raw, "1200"), 120_000);
-    assert_eq!(x.s.bill(&bill.id).unwrap().row.status, DocStatus::Paid);
+    let end = x.s.bill(&bill.id).unwrap();
+    assert_eq!((end.row.status, end.print.left), (DocStatus::Settled, 0));
     assert_eq!(x.s.party_money(&c).unwrap(), PartyMoney::default());
     let again = x.s.returnable(&bill.id).unwrap();
     assert_eq!((again[0].qty_left_e3, again[0].value_left), (0, 0));
@@ -195,6 +196,9 @@ fn scenario_3_advance_then_adjust() {
         (status(&x, &b1.id), status(&x, &b2.id)),
         (DocStatus::Paid, DocStatus::PartlyPaid)
     );
+    // The code on a second print asks only for the rest.
+    let print = x.s.bill(&b2.id).unwrap().print;
+    assert_eq!(print.left, 6_000);
     x.s.use_advance(&b2.id, 6_000).unwrap();
     assert_eq!(status(&x, &b2.id), DocStatus::Paid);
     x.assert_sound();

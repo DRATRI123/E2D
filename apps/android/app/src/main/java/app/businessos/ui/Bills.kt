@@ -11,6 +11,7 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,10 +37,11 @@ private enum class BillList(val group: Group, val start: DocType?, @StringRes va
 }
 
 @Composable
-fun BillsScreen(open: (String) -> Unit) {
+fun BillsScreen(onList: (DocType) -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var list by rememberSaveable { mutableStateOf(BillList.Sales) }
+    LaunchedEffect(list) { onList(list.start ?: DocType.TAX_INVOICE) }
     var query by rememberSaveable { mutableStateOf("") }
     var unpaid by rememberSaveable { mutableStateOf(false) }
     val paged = rememberPaged<BillRow>(list, query, unpaid) { last ->
@@ -97,6 +99,7 @@ fun BillListRow(row: BillRow, onClick: () -> Unit) {
 fun BillStatusChip(row: BillRow) {
     val (text, tone) = when (row.status) {
         DocStatus.PAID -> R.string.paid to Tone.Good
+        DocStatus.SETTLED -> R.string.settled to Tone.Good
         DocStatus.PARTLY_PAID -> return StatusChip(stringResource(R.string.part_paid, rupees(row.due)), Tone.Warn)
         DocStatus.UNPAID -> R.string.unpaid to Tone.Warn
         DocStatus.OVERDUE -> return StatusChip(stringResource(R.string.overdue_left, rupees(row.due)), Tone.Bad)
