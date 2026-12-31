@@ -301,6 +301,8 @@ pub struct BillPreview {
     pub expired: Vec<String>,
     /// How far this bill would take the customer over the credit limit.
     pub over_limit: i64,
+    /// Medicines that need a prescription.
+    pub prescription_for: Vec<String>,
 }
 
 #[derive(uniffi::Record)]

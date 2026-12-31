@@ -228,6 +228,21 @@ pub struct ChargeLine {
     pub tax_category: String,
 }
 
+pub type Prescription = s::Prescription;
+#[uniffi::remote(Record)]
+pub struct Prescription {
+    pub patient: String,
+    #[uniffi(default = "")]
+    pub patient_address: String,
+    pub prescriber: String,
+    #[uniffi(default = "")]
+    pub prescriber_reg_no: String,
+    #[uniffi(default = "")]
+    pub prescriber_address: String,
+    #[uniffi(default = None)]
+    pub prescribed_on: Option<Date>,
+}
+
 pub type BillInput = s::BillInput;
 #[uniffi::remote(Record)]
 pub struct BillInput {
@@ -266,6 +281,9 @@ pub struct BillInput {
     pub payments: Vec<PaymentInput>,
     /// Part of the customer's advance to use for this bill.
     pub use_credit_paise: i64,
+    /// Patient and doctor. Needed for some medicines.
+    #[uniffi(default = None)]
+    pub prescription: Option<Prescription>,
 }
 
 pub type BillFilter = s::BillFilter;
@@ -604,6 +622,7 @@ pub enum StockReason {
     Expiry,
     Sample,
     OwnUse,
+    Drying,
 }
 
 pub type StockChange = s::StockChange;

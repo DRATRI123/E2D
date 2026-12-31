@@ -50,3 +50,14 @@ Date: 2026-12-31. Status: accepted, changed when the accountant says so.
 - **GSTR-3B is a working, not a file.** The user compares it with GSTR-2B and types it in.
 - **Numbers of the portals are text** and can be cancelled but not removed.
 - **Not built:** TDS and TCS, import of goods and services, GST on advances for services, amendments of earlier returns (tables 9A and 10). An amendment is made on the portal.
+
+## Pharmacy and Ayurveda
+
+- **The user sets the schedule of a medicine. The app never guesses it.**
+- **A medicine of Schedule H, H1 or X needs patient, doctor and the doctor's address on the bill.** There is no way around it in a pharmacy, except for a buyer with a drug licence number (wholesale).
+- **Such a medicine must have batch and expiry.**
+- **Substitutes** are products with the same composition and strength. The app says so and nothing more: no dose, no advice.
+- **Health data stays apart.** Its own table, no names in the event log, and every look, print and register is written in a log that nobody can change.
+- **The bill keeps the licence numbers of its day.**
+- **The label list and the claims check only point at things.** They never say that a label or a text is allowed.
+- **Loss by drying or sorting** is its own reason in the stock, so the owner sees how much weight herbs lose. Yield and recipes come with Manufacturing.

@@ -3,6 +3,7 @@ mod books;
 mod buying;
 mod export;
 mod gst;
+mod medicine;
 mod sales;
 mod store_room;
 
@@ -83,12 +84,13 @@ const DAY_COLUMNS: [(&str, Kind, bool); 10] = [
 ];
 
 /// The list of reports, by subject.
-const GROUPS: [(&str, &[Def]); 5] = [
+const GROUPS: [(&str, &[Def]); 6] = [
     ("sales", sales::DEFS),
     ("purchases", buying::DEFS),
     ("stock", store_room::DEFS),
     ("accounts", books::DEFS),
     ("gst", gst::DEFS),
+    ("medicine", medicine::DEFS),
 ];
 
 fn all() -> impl Iterator<Item = &'static Def> {
@@ -241,6 +243,9 @@ impl Store {
             .ok_or(Error::NotFound("report"))?;
         if from > to {
             return Err(Error::Invalid("period"));
+        }
+        if key == medicine::REGISTER {
+            self.log_health("register", &format!("{from} {to}"))?;
         }
         let mut r = self.table(d, from, to)?;
         if compare && d.time == Period {

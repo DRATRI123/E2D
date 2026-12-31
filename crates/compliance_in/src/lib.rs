@@ -4,6 +4,7 @@ pub mod eway;
 pub mod gstr1;
 mod json;
 mod limits;
+pub mod medicine;
 pub mod papers;
 
 pub use limits::{LIMITS, Limit, credit_note_until, limit, uqc};

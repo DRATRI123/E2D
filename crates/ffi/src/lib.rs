@@ -328,6 +328,7 @@ impl Core {
             below_cost: p.below_cost,
             expired: p.expired,
             over_limit: p.over_limit,
+            prescription_for: p.prescription_for,
         })
     }
     pub fn finalize_bill(&self, bill: BillInput) -> Result<BillDetail> {

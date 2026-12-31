@@ -1,9 +1,9 @@
 //! Credit notes for returns and price cuts, and debit notes for a higher price.
 //! Prices, discounts and tax rates always come from the original bill.
-use crate::billing::{Header, Item as Line};
 use crate::db::{Action, Change};
 use crate::journal::Source;
 use crate::money::PaymentInput;
+use crate::rows::{Header, Item as Line};
 use crate::settle::Item;
 use crate::setup::{clean, clean_lines};
 use crate::stock::{Movement, in_base};

@@ -378,6 +378,8 @@ pub struct Extras {
     pub earlier_due: Option<Paise>,
     /// Paid while the bill was made.
     pub paid: Paise,
+    /// Licence numbers and the like: word key and value.
+    pub facts: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

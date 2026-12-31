@@ -4,7 +4,7 @@
 INSERT INTO doc_types VALUES ('purchase_order'),('goods_receipt'),('purchase_invoice'),('purchase_return'),
   ('self_invoice'),('reverse_charge'),('payment_voucher'),('opening_payable'),('opening_paid_ahead');
 INSERT INTO movement_kinds VALUES ('purchase'),('purchase_cancel'),('purchase_return'),('purchase_return_cancel'),
-  ('transfer_out'),('transfer_in'),('damage'),('expiry'),('sample'),('own_use'),('count'),('batch_change');
+  ('transfer_out'),('transfer_in'),('damage'),('expiry'),('sample'),('own_use'),('drying'),('count'),('batch_change');
 INSERT INTO journal_sources VALUES ('transfer'),('journal'),('journal_cancel'),('cheque'),('shift'),('year_close');
 
 -- ---------------------------------------------------------------- products

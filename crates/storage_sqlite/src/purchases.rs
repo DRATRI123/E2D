@@ -2,11 +2,12 @@
 //!
 //! Goods that arrive go from `GoodsReceived` into stock. The supplier's bill fills
 //! `GoodsReceived` again, so that account always shows goods that are here but not billed yet.
-use crate::billing::{BoughtHead, ChargeLine, Header, Item, party_contact, seller_contact, tag};
+use crate::billing::{ChargeLine, party_contact, seller_contact, tag};
 use crate::catalog::{ProductRow, tax_rate};
 use crate::db::{Action, Change};
 use crate::journal::Source;
 use crate::money::PaymentInput;
+use crate::rows::{BoughtHead, Header, Item};
 use crate::setup::{Business, business, clean, clean_lines};
 use crate::stock::{BatchInput, Movement, in_base};
 use crate::{BillDetail, Error, Result, Store};

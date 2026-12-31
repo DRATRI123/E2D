@@ -44,7 +44,7 @@ impl Core {
     ) -> Result<Vec<u8>> {
         let (print, pictures) = {
             let store = self.lock();
-            let print = store.bill(&id)?.print;
+            let print = store.bill_to_print(&id)?;
             let picture = |key: &str| -> Result<Option<Vec<u8>>> {
                 Ok(if key.is_empty() {
                     None

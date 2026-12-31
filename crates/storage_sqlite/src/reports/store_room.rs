@@ -195,6 +195,6 @@ pub(super) const DEFS: &[Def] = &[
         sql: "SELECT {MOVED},p.name,'stock-'||replace(m.kind,'_','-'),m.qty_e3,p.unit,m.value_paise,m.reason,p.id
               FROM inventory_movements m JOIN products p ON p.id=m.product_id
               WHERE m.warehouse_id=?3 AND {MOVED} BETWEEN ?4 AND ?5
-                AND m.kind IN ('adjustment','count','damage','expiry','sample','own_use') ORDER BY m.id",
+                AND m.kind IN ('adjustment','count','damage','expiry','sample','own_use','drying') ORDER BY m.id",
     },
 ];

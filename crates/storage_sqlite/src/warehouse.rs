@@ -19,6 +19,8 @@ pub enum StockReason {
     Expiry,
     Sample,
     OwnUse,
+    /// Herbs lose weight by drying, cleaning and sorting.
+    Drying,
 }
 
 impl StockReason {
@@ -29,6 +31,7 @@ impl StockReason {
             Self::Expiry => "expiry",
             Self::Sample => "sample",
             Self::OwnUse => "own_use",
+            Self::Drying => "drying",
         }
     }
 }

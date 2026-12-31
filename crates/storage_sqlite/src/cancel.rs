@@ -1,8 +1,9 @@
 //! Cancelling and closing documents. Nothing is changed or removed: every effect gets its opposite.
-use crate::billing::{Header, seller_contact};
+use crate::billing::seller_contact;
 use crate::db::{Action, Change};
 use crate::journal::Source;
 use crate::money::PaymentInput;
+use crate::rows::Header;
 use crate::settle::Item;
 use crate::setup::{business, clean};
 use crate::stock::{Movement, Pick, in_base};

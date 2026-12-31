@@ -464,6 +464,7 @@ impl Action<'_> {
                     search_key(&format!("{name} {alt}")), self.now, tracking, sku, clean(&p.category),
                     clean(&p.brand), clean(&p.manufacturer), clean_lines(&p.description), pack, is_combo],
         )?;
+        self.search_by_salt(&p.id)?;
         self.put_units(p)?;
         self.put_parts(p)?;
         // A change of "track stock" also changes what open orders reserve.

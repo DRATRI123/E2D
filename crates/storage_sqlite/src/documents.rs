@@ -420,7 +420,8 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
         serde_json::from_str(&buyer)?,
     );
     let extras: Extras = serde_json::from_str(&extras)?;
-    let (details, irn, signed_qr) = bill_details(conn, id)?;
+    let (mut details, irn, signed_qr) = bill_details(conn, id)?;
+    details.splice(0..0, extras.facts.iter().cloned());
     Ok(conn.query_row(
         "SELECT d.number,d.doc_date,d.registration_type,coalesce(d.place_of_supply,''),d.supply,d.discount_paise,
                 d.taxable_paise,d.cgst_paise,d.sgst_paise,d.igst_paise,d.round_off_paise,d.payable_paise,

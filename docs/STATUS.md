@@ -78,6 +78,8 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | No screens yet |
 | GSTR-1 file, GSTR-3B working, GST on purchases, limits by date | In development | `gst.rs`: all taxes equal the ledger to the paisa | Not tried on the portal. **Accountant should check** |
 | E-invoice and e-way bill files, IRN, QR and e-way number on the bill | In development | `gst.rs` | Not tried on the portals. Try one bill first |
+| Pharmacy: composition, schedule, prescription, H1 register, substitutes, goods near expiry, licences on bills | In development | `medicine.rs` | **A pharmacist must confirm the rules** |
+| Ayurveda: classical or proprietary, book, ingredients, label points, risky words, loss by drying | In development | `medicine.rs` | **An adviser must confirm** |
 | Batch, expiry, maker, MRP, serial number on bills; packing list | In development | `render` tests, looked at | |
 | Warning for a GST credit note after 30 November | In development | `gst.rs`, `limits.rs` | |
 | 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | No screens yet |

@@ -1,8 +1,8 @@
 //! Goods back to a supplier, or a lower price after the bill. Prices and tax come from the bill.
-use crate::billing::{BoughtHead, Header, Item as Line};
 use crate::db::{Action, Change};
 use crate::journal::Source;
 use crate::returns::{NoteInput, NoteKind, plan};
+use crate::rows::{BoughtHead, Header, Item as Line};
 use crate::settle::Item;
 use crate::setup::{clean, clean_lines};
 use crate::stock::{Choice, Movement, in_base};

@@ -1,5 +1,6 @@
 //! A separate business with sample data for trying the app. It has its own database file, is
 //! filled through the same functions as a real one, and its name says that it is a demo.
+use crate::medicine::{MedicineDetails, Prescription};
 use crate::{
     BatchInput, BillInput, BillLineInput, BusinessInput, Env, ExpenseInput, NoteInput, NoteLine,
     PartyInput, PaymentInput, ProductInput, PurchaseInput, PurchaseLine, ReceiptInput, Result,
@@ -126,6 +127,9 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
         name_alt: "डेमो आयुर्वेद स्टोर".into(),
         business_type: "pharmacy".into(),
         address: "Sample address, not a real shop".into(),
+        city: "Surat".into(),
+        pin: "395001".into(),
+        gstin: demo_gstin("24BBBBB0000B1Z"),
         registration: "regular".into(),
         state_code: Some("24".into()),
         ..Default::default()
@@ -138,6 +142,7 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
             name: name.into(),
             name_alt: alt.into(),
             unit: "pcs".into(),
+            hsn: hsn(name).into(),
             tax_category: tax.into(),
             track_stock: true,
             selling_price_e4: price * 10_000,
@@ -250,6 +255,7 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
         let b = bill(&s, n, t);
         s.finalize_bill(&b)?;
     }
+    demo_medicine(&mut s, &products[0].0)?;
     demo_purchases(&mut s, &products[0].0)
 }
 
@@ -359,6 +365,89 @@ fn demo_purchases(s: &mut Store, known: &str) -> Result<()> {
         notes: "Demo".into(),
         ..Default::default()
     })
+}
+
+/// HSN codes by the first word of the sample products.
+fn hsn(name: &str) -> &'static str {
+    match name.split(' ').next() {
+        Some("Neem") => "3401",
+        Some("Sesame") => "1515",
+        Some("Copper") => "7418",
+        Some("Face") => "3304",
+        Some("Honey") => "0409",
+        _ => "3004",
+    }
+}
+
+/// A medicine that needs a prescription, one sale of it, and the facts of a classical medicine.
+fn demo_medicine(s: &mut Store, churna: &str) -> Result<()> {
+    let id = s.new_id();
+    s.save_product(&ProductInput {
+        id: id.clone(),
+        name: "Demo Antibiotic 200 mg".into(),
+        name_alt: "डेमो एंटीबायोटिक 200 मिग्रा".into(),
+        unit: "tab".into(),
+        hsn: "3004".into(),
+        tax_category: "MEDICINE".into(),
+        track_stock: true,
+        tracking: "expiry".into(),
+        manufacturer: "Demo Pharma".into(),
+        selling_price_e4: 120_000,
+        price_includes_tax: true,
+        purchase_price_e4: 80_000,
+        opening_qty_e3: 100_000,
+        opening_batch: BatchInput {
+            batch_no: "DEMO-7".into(),
+            expires_on: Some(s.today().add_days(300)),
+            ..Default::default()
+        },
+        ..Default::default()
+    })?;
+    s.save_medicine(
+        &id,
+        &MedicineDetails {
+            salt: "Demo substance 200 mg".into(),
+            schedule: "H1".into(),
+            dose_form: "Tablet".into(),
+            pack_size: "10 tablets".into(),
+            ..Default::default()
+        },
+    )?;
+    s.save_medicine(
+        churna,
+        &MedicineDetails {
+            dose_form: "Churna".into(),
+            pack_size: "100 g".into(),
+            ayurveda_kind: "classical".into(),
+            ingredients: "Withania somnifera, root".into(),
+            ..Default::default()
+        },
+    )?;
+    s.finalize_bill(&BillInput {
+        id: s.new_id(),
+        lines: vec![BillLineInput {
+            product_id: id,
+            qty_e3: 10_000,
+            unit_price_e4: 120_000,
+            price_includes_tax: true,
+            ..Default::default()
+        }],
+        payments: vec![PaymentInput {
+            id: s.new_id(),
+            method: "cash".into(),
+            amount_paise: 12_000,
+            ..Default::default()
+        }],
+        prescription: Some(Prescription {
+            patient: "Demo Patient".into(),
+            prescriber: "Demo Doctor".into(),
+            prescriber_reg_no: "DEMO-1".into(),
+            prescriber_address: "Sample address".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    })?;
+    Ok(())
 }
 
 /// A number with the right check digit that no real business can have.
