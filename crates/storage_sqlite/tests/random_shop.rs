@@ -428,6 +428,7 @@ fn play(seed: u64, costing: Costing) {
             .report(r.key, today.add_days(-30), today, true)
             .unwrap();
     }
+    account_reports_equal_entries(&w.x);
     // The statements of the parties say what the ledger says.
     let mut owed = 0;
     for p in &w.suppliers {

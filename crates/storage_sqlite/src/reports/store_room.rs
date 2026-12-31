@@ -108,20 +108,27 @@ pub(super) const DEFS: &[Def] = &[
             ("unit", Text, false),
             ("supplier", Text, false),
         ],
-        sql: "SELECT name,have,held,coming,least,max(coalesce(most,least*2)-(have-held+coming),1000),unit,
-                coalesce((SELECT d.buyer_name FROM document_items i JOIN documents d ON d.id=i.document_id
-                  WHERE i.product_id=product AND d.doc_type='purchase_invoice' ORDER BY d.id DESC LIMIT 1),''),product FROM (
+        // Orders and purchases are read once, not again for each product.
+        sql: "WITH ordered AS MATERIALIZED (
+                SELECT i.product_id AS product,sum((i.qty_e3+i.free_qty_e3-(SELECT coalesce(sum(l.qty_e3),0) FROM document_links l
+                    JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
+                    WHERE l.from_item_id=i.id AND l.relation='converted' AND ts.cancelled_ms IS NULL))*i.unit_base_e3/1000) AS qty
+                FROM documents d JOIN document_status s ON s.document_id=d.id JOIN document_items i ON i.document_id=d.id
+                WHERE d.org_id=?1 AND d.doc_type='purchase_order' AND d.branch_id=?2 AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL
+                GROUP BY 1),
+              bought AS MATERIALIZED (
+                SELECT i.product_id AS product,max(d.id),d.buyer_name AS supplier
+                FROM documents d JOIN document_items i ON i.document_id=d.id
+                WHERE d.org_id=?1 AND d.doc_type='purchase_invoice' GROUP BY 1)
+              SELECT name,have,held,coming,least,max(coalesce(most,least*2)-(have-held+coming),1000),unit,
+                coalesce((SELECT supplier FROM bought WHERE bought.product=x.product),''),product FROM (
                 SELECT p.id AS product,p.name AS name,p.unit AS unit,coalesce(b.qty_e3,0) AS have,
                   (SELECT coalesce(sum(r.qty_e3),0) FROM reservations r WHERE r.product_id=p.id AND r.warehouse_id=?3) AS held,
-                  (SELECT coalesce(sum((i.qty_e3+i.free_qty_e3-(SELECT coalesce(sum(l.qty_e3),0) FROM document_links l
-                      JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
-                      WHERE l.from_item_id=i.id AND l.relation='converted' AND ts.cancelled_ms IS NULL))*i.unit_base_e3/1000),0)
-                    FROM document_items i JOIN documents d ON d.id=i.document_id JOIN document_status s ON s.document_id=d.id
-                    WHERE i.product_id=p.id AND d.doc_type='purchase_order' AND d.branch_id=?2 AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL) AS coming,
+                  coalesce((SELECT qty FROM ordered WHERE ordered.product=p.id),0) AS coming,
                   coalesce(nullif(k.min_e3,0),p.low_stock_e3) AS least,k.max_e3 AS most
                 FROM products p LEFT JOIN stock_balances b ON b.product_id=p.id AND b.warehouse_id=?3
                 LEFT JOIN stock_levels k ON k.product_id=p.id AND k.warehouse_id=?3
-                WHERE p.org_id=?1 AND p.track_stock=1 AND p.archived=0)
+                WHERE p.org_id=?1 AND p.track_stock=1 AND p.archived=0) x
               WHERE have-held+coming<=least ORDER BY name COLLATE NOCASE",
     },
     Def {

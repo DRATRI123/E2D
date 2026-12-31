@@ -48,14 +48,18 @@ pub(super) const DEFS: &[Def] = &[
             ("closing-debit", Money, true),
             ("closing-credit", Money, true),
         ],
-        sql: "SELECT {ACCOUNT},o,d,c,max(o+d-c,0),max(c-o-d,0),a.id FROM (
+        // The running total of today minus what came later. Old years need not be read.
+        sql: "WITH moved AS MATERIALIZED (
                 SELECT l.account_id AS account,
-                  sum(CASE WHEN e.entry_date<?4 THEN l.debit_paise-l.credit_paise ELSE 0 END) AS o,
-                  sum(CASE WHEN e.entry_date>=?4 THEN l.debit_paise ELSE 0 END) AS d,
-                  sum(CASE WHEN e.entry_date>=?4 THEN l.credit_paise ELSE 0 END) AS c
+                  sum(CASE WHEN e.entry_date<=?5 THEN l.debit_paise ELSE 0 END) AS d,
+                  sum(CASE WHEN e.entry_date<=?5 THEN l.credit_paise ELSE 0 END) AS c,
+                  sum(l.debit_paise-l.credit_paise) AS since
                 FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id
-                WHERE e.org_id=?1 AND e.entry_date<=?5 GROUP BY l.account_id) JOIN accounts a ON a.id=account
-              WHERE o<>0 OR d<>0 OR c<>0 ORDER BY a.code",
+                WHERE e.org_id=?1 AND e.entry_date>=?4 GROUP BY 1)
+              SELECT {ACCOUNT},o,d,c,max(o+d-c,0),max(c-o-d,0),a.id FROM (
+                SELECT b.account_id AS account,b.balance_paise-coalesce(m.since,0) AS o,coalesce(m.d,0) AS d,coalesce(m.c,0) AS c
+                FROM account_balances b LEFT JOIN moved m ON m.account=b.account_id) JOIN accounts a ON a.id=account
+              WHERE a.org_id=?1 AND (o<>0 OR d<>0 OR c<>0) ORDER BY a.code",
     },
     Def {
         key: "balance-sheet",
@@ -67,18 +71,21 @@ pub(super) const DEFS: &[Def] = &[
             ("assets", Money, true),
             ("liabilities", Money, true),
         ],
-        sql: "SELECT section,name,own,owed,id FROM (
-                SELECT a.kind AS section,{ACCOUNT} AS name,CASE a.kind WHEN 'asset' THEN sum(l.debit_paise-l.credit_paise) END AS own,
-                  CASE WHEN a.kind<>'asset' THEN sum(l.credit_paise-l.debit_paise) END AS owed,a.id AS id,a.code AS code
-                FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id JOIN accounts a ON a.id=l.account_id
-                WHERE e.org_id=?1 AND e.entry_date<=?5 AND a.kind IN ('asset','liability','equity')
-                GROUP BY a.id HAVING sum(l.debit_paise-l.credit_paise)<>0
+        sql: "WITH later AS MATERIALIZED (
+                SELECT l.account_id AS account,sum(l.debit_paise-l.credit_paise) AS v
+                FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id
+                WHERE e.org_id=?1 AND e.entry_date>?5 GROUP BY 1),
+              closing AS MATERIALIZED (
+                SELECT a.id AS id,a.kind AS kind,a.code AS code,{ACCOUNT} AS name,b.balance_paise-coalesce(l.v,0) AS v
+                FROM accounts a JOIN account_balances b ON b.account_id=a.id LEFT JOIN later l ON l.account=a.id
+                WHERE a.org_id=?1)
+              SELECT section,name,own,owed,id FROM (
+                SELECT kind AS section,name,CASE kind WHEN 'asset' THEN v END AS own,CASE WHEN kind<>'asset' THEN -v END AS owed,id,code
+                FROM closing WHERE kind IN ('asset','liability','equity') AND v<>0
                 UNION ALL
                 -- Years that are closed have nothing left in income and expense.
-                SELECT 'equity','profit-not-closed',NULL,sum(l.credit_paise-l.debit_paise),NULL,'9'
-                FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id JOIN accounts a ON a.id=l.account_id
-                WHERE e.org_id=?1 AND e.entry_date<=?5 AND a.kind IN ('income','expense')
-                HAVING sum(l.credit_paise-l.debit_paise)<>0)
+                SELECT 'equity','profit-not-closed',NULL,-sum(v),NULL,'9'
+                FROM closing WHERE kind IN ('income','expense') HAVING sum(v)<>0)
               ORDER BY section='equity',section='liability',code",
     },
     Def {

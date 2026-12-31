@@ -266,9 +266,10 @@ impl Action<'_> {
             return Ok(vec![]);
         }
         let today = self.today.to_string();
+        // CROSS JOIN: only the batches of this product are read, not the whole store.
         let mut st = self.tx.prepare_cached(
             "SELECT b.id,v.qty_e3,b.blocked,b.expires_on IS NOT NULL AND b.expires_on<?3,b.batch_no
-             FROM batches b JOIN batch_balances v ON v.batch_id=b.id AND v.warehouse_id=?2
+             FROM batches b CROSS JOIN batch_balances v ON v.batch_id=b.id AND v.warehouse_id=?2
              WHERE b.product_id=?1 AND v.qty_e3>0 ORDER BY b.expires_on IS NULL,b.expires_on,b.id",
         )?;
         let rows = st

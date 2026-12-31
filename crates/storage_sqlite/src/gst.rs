@@ -222,9 +222,9 @@ impl Store {
         let c = self.context()?;
         let (a, b) = (from.to_string(), to.to_string());
         let papers = self.papers(
-            "d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3
+            "d.org_id=?4 AND d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3
              AND +d.doc_type IN ('tax_invoice','bill_of_supply','credit_note','sales_debit_note')",
-            &[&c.registration, &a, &b],
+            &[&c.registration, &a, &b, &c.org],
         )?;
         let series = self.number_ranges(from, to)?;
         let made = gstr1::build(&gstr1::Input {
@@ -279,7 +279,7 @@ impl Store {
                    WHEN 'delivery_challan' THEN 12 ELSE 1 END AS kind,
                  d.number AS number,s.cancelled_ms IS NOT NULL AS cancelled
                FROM documents d JOIN document_status s ON s.document_id=d.id
-               WHERE d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3 AND +d.doc_type IN
+               WHERE d.org_id=?4 AND d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3 AND +d.doc_type IN
                  ('tax_invoice','bill_of_supply','self_invoice','sales_debit_note','credit_note','delivery_challan')
                UNION ALL
                SELECT CASE WHEN p.side='supplier' THEN 7 WHEN p.direction='in' THEN 6 ELSE 8 END,p.number,s.cancelled_ms IS NOT NULL
@@ -314,7 +314,7 @@ impl Store {
         let gstin = self.return_period(from, to)?;
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(
-            "WITH l AS (
+            "WITH l AS MATERIALIZED (
                SELECT d.doc_type AS t,d.supply_reason AS why,coalesce(d.place_of_supply,'') AS place,d.buyer_gstin AS gstin,
                  d.credit_claimed AS claimed,x.exempt AS exempt,
                  CASE WHEN d.doc_type IN ('credit_note','purchase_return') THEN -1 ELSE 1 END AS sign,
@@ -323,7 +323,7 @@ impl Store {
                JOIN (SELECT document_id,tax_category_code AS cat,rate_bp AS rate,taxable_paise AS taxable,igst_paise AS igst,cgst_paise AS cgst,sgst_paise AS sgst FROM document_items
                      UNION ALL SELECT document_id,tax_category_code,rate_bp,taxable_paise,igst_paise,cgst_paise,sgst_paise FROM document_charges) i ON i.document_id=d.id
                LEFT JOIN tax_categories x ON x.code=i.cat
-               WHERE d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3 AND st.cancelled_ms IS NULL
+               WHERE d.org_id=(SELECT org_id FROM gst_registrations WHERE id=?1) AND d.gst_registration_id=?1 AND d.doc_date BETWEEN ?2 AND ?3 AND st.cancelled_ms IS NULL
                  AND +d.doc_type IN ('tax_invoice','bill_of_supply','credit_note','sales_debit_note','purchase_invoice','purchase_return','self_invoice','reverse_charge'))
              SELECT part,place,sum(sign*v),sum(sign*i),sum(sign*c),sum(sign*s) FROM (
                SELECT CASE WHEN exempt=1 THEN '3b-3-exempt' WHEN why LIKE 'sez_%' OR why LIKE 'export_%' THEN '3b-2-zero-rated' ELSE '3b-1-taxable' END AS part,

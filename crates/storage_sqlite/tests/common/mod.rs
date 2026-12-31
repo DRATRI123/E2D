@@ -242,3 +242,75 @@ impl Shop {
         account(&self.raw(), code)
     }
 }
+
+/// Trial balance and balance sheet, account by account, against the plain sum of all entries.
+/// The reports take a short way through the running totals, so past periods matter most here.
+pub fn account_reports_equal_entries(x: &Shop) {
+    use bos_reports::Cell;
+    let money = |c: &Cell| match c {
+        Cell::Money(v) => *v,
+        _ => 0,
+    };
+    let (today, raw) = (x.s.today(), x.raw());
+    let sum = |account: &str, when: &str, from: &str, to: &str| -> i64 {
+        raw.query_row(
+            &format!(
+                "SELECT coalesce(sum({when}),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+                 WHERE l.account_id=?1 AND e.entry_date BETWEEN ?2 AND ?3"
+            ),
+            [account, from, to],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let accounts = x.s.accounts().unwrap();
+    for (back, days) in [(0, 0), (0, 30), (1, 0), (3, 10), (20, 40), (400, 30)] {
+        let to = today.add_days(-back);
+        let from = to.add_days(-days);
+        let (a, b, before) = (
+            from.to_string(),
+            to.to_string(),
+            from.add_days(-1).to_string(),
+        );
+        let trial = x.s.report("trial-balance", from, to, false).unwrap();
+        let sheet = x.s.report("balance-sheet", from, to, false).unwrap();
+        let mut open_profit = 0;
+        for k in &accounts {
+            let net = "l.debit_paise-l.credit_paise";
+            let opening = sum(&k.id, net, "0000", &before);
+            let (d, c) = (
+                sum(&k.id, "l.debit_paise", &a, &b),
+                sum(&k.id, "l.credit_paise", &a, &b),
+            );
+            let closing = opening + d - c;
+            let row = trial
+                .rows
+                .iter()
+                .find(|r| r.id.as_deref() == Some(k.id.as_str()));
+            let seen: Vec<i64> =
+                row.map_or(vec![0; 5], |r| r.cells[1..].iter().map(money).collect());
+            assert_eq!(
+                seen,
+                [opening, d, c, closing.max(0), (-closing).max(0)],
+                "{} {a} {b}",
+                k.code
+            );
+            if ["income", "expense"].contains(&k.kind.as_str()) {
+                open_profit -= closing;
+                continue;
+            }
+            let row = sheet
+                .rows
+                .iter()
+                .find(|r| r.id.as_deref() == Some(k.id.as_str()));
+            let seen = row.map_or(0, |r| money(&r.cells[2]) - money(&r.cells[3]));
+            assert_eq!(seen, closing, "{} on {b}", k.code);
+        }
+        let row = sheet.rows.iter().find(|r| r.id.is_none());
+        assert_eq!(
+            row.map_or(0, |r| money(&r.cells[3])),
+            open_profit,
+            "profit on {b}"
+        );
+    }
+}

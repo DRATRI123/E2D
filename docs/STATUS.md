@@ -1,6 +1,6 @@
 # Status
 
-Release: **R3: purchases, stock and accounts**, test version 0.3.0. R2 still waits for the owner's 7 days in the shop, R3 for the accountant. Updated 2026-12-31.
+Release: **R3: purchases, stock and accounts**, test version 0.3.1. R2 still waits for the owner's 7 days in the shop, R3 for the accountant. Updated 2026-12-31.
 
 The words mean (SPEC section 33): **Testing** = automated tests pass, waiting for a check on a real phone. **Verified** = checked on a real phone. Nothing is Verified yet, because no real phone was available. The owner's test is in [PHONE_TEST.md](PHONE_TEST.md).
 

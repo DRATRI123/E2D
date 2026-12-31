@@ -153,6 +153,9 @@ fn main() {
         let t = Instant::now();
         black_box(x.s.report(key, today.add_days(-29), today, true).unwrap());
         let ms = t.elapsed().as_secs_f64() * 1000.0;
+        if ms > 500.0 {
+            eprintln!("slow report: {key} {ms:.0} ms");
+        }
         if ms > slowest.0 {
             slowest = (ms, key);
         }

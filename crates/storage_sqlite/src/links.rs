@@ -87,11 +87,12 @@ impl Action<'_> {
         Ok(self
             .tx
             .prepare_cached(
-                "SELECT i.qty_e3+i.free_qty_e3-coalesce(sum(l.qty_e3),0), i.cost_paise-coalesce(sum(t.cost_paise),0)
+                "SELECT i.qty_e3+i.free_qty_e3-coalesce(sum(CASE WHEN t.id IS NOT NULL THEN l.qty_e3 END),0),
+                   i.cost_paise-coalesce(sum(t.cost_paise),0)
                  FROM document_items i
-                 LEFT JOIN (document_links l JOIN document_items t ON t.id=l.to_item_id
-                            JOIN document_status s ON s.document_id=t.document_id AND s.cancelled_ms IS NULL)
-                   ON l.from_item_id=i.id AND l.relation='converted'
+                 LEFT JOIN document_links l ON l.from_item_id=i.id AND l.relation='converted'
+                 LEFT JOIN document_items t ON t.id=l.to_item_id
+                   AND EXISTS (SELECT 1 FROM document_status s WHERE s.document_id=t.document_id AND s.cancelled_ms IS NULL)
                  WHERE i.id=?1 GROUP BY i.id",
             )?
             .query_row([item], |r| {

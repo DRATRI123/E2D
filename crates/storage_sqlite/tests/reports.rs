@@ -18,6 +18,7 @@ fn sum(r: &Report, column: &str) -> i64 {
 }
 
 fn books_agree(x: &Shop) {
+    account_reports_equal_entries(x);
     let today = x.s.today();
     let from = today.add_days(-15);
     let raw = x.raw();
