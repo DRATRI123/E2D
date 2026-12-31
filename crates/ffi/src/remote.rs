@@ -251,6 +251,12 @@ pub struct BillInput {
     /// Reason for selling an expired batch. A pharmacy can never do that.
     #[uniffi(default = None)]
     pub expired_reason: Option<String>,
+    /// Reason for letting a customer owe more than the limit. The settings can forbid it.
+    #[uniffi(default = None)]
+    pub limit_reason: Option<String>,
+    /// Code of a coupon. It takes the place of the discount on the bill.
+    #[uniffi(default = "")]
+    pub coupon: String,
     /// Money taken together with the bill. Several rows for split payment.
     pub payments: Vec<PaymentInput>,
     /// Part of the customer's advance to use for this bill.
@@ -410,6 +416,9 @@ pub struct DocSettings {
     /// Days until a bill is due. None when bills have no due date.
     pub due_days: Option<i64>,
     pub show_earlier_due: bool,
+    /// A customer over the credit limit cannot get a bill, not even with a reason.
+    #[uniffi(default = false)]
+    pub stop_over_limit: bool,
     /// Content keys of pictures saved with `save_picture`.
     pub logo: String,
     pub signature: String,
@@ -444,6 +453,7 @@ pub type Month = s::Month;
 #[uniffi::remote(Record)]
 pub struct Month {
     pub sales: i64,
+    pub purchases: i64,
     pub received: i64,
     pub expenses: i64,
     pub new_parties: i64,

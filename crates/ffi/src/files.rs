@@ -1,5 +1,6 @@
 //! PDF, Excel and CSV files, import and backup. Slow work runs without holding the database.
 use crate::{Core, SystemEnv, language, types::*};
+use bos_documents::Side;
 use bos_render::{Language, Pictures};
 use bos_reports::{Report, read, to_xlsx};
 use bos_storage_sqlite::{self as s, Error};
@@ -21,7 +22,11 @@ impl Core {
     fn make_report(&self, q: &ReportQuery) -> Result<Report> {
         let store = self.lock();
         Ok(match &q.party_id {
-            Some(party) => store.statement(party, q.from, q.to)?,
+            Some(party) => match q.key.as_str() {
+                "account-statement" => store.account_statement(party, q.from, q.to)?,
+                "supplier-statement" => store.statement(Side::Supplier, party, q.from, q.to)?,
+                _ => store.statement(Side::Customer, party, q.from, q.to)?,
+            },
             None => store.report(&q.key, q.from, q.to, q.compare)?,
         })
     }
@@ -185,10 +190,11 @@ impl Core {
 
 #[uniffi::export]
 pub fn report_names(hindi: bool) -> Vec<ReportName> {
-    let name = |(key, has_period): (&str, bool)| ReportName {
-        key: key.into(),
-        title: language(hindi).text(key),
-        has_period,
+    let name = |r: s::ReportInfo| ReportName {
+        key: r.key.into(),
+        title: language(hindi).text(r.key),
+        group: language(hindi).text(r.group),
+        has_period: r.has_period,
     };
     s::report_list().into_iter().map(name).collect()
 }

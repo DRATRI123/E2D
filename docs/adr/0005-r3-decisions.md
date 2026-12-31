@@ -22,3 +22,20 @@ Date: 2026-12-31. Status: accepted, changed when the accountant says so.
 - **A set (combo) has no stock of its own.** Its parts leave the shelf. Parts with serial numbers are not allowed in a set.
 - **Store rooms belong to one GST registration.** Goods for another registration need a bill.
 - **A stock count compares when it is finished**, so selling can go on while counting. What was not counted stays as it is.
+
+## Selling
+
+- **A price comes from one list**: the customer's own list, else the usual list of this shop, else the price of the product. In a list, the price for the largest quantity reached counts.
+- **Free goods:** when two schemes fit, the one that gives more counts.
+- **A coupon takes the place of the bill discount.** Both together are refused. A cancelled bill gives the coupon back.
+- **Credit limit:** the bill needs a written reason, or is refused, as the owner sets it.
+- **A shift** counts only cash. The difference at closing goes to "Cash short or over" (5060).
+
+## Books
+
+- **Entries by hand never touch protected accounts** (customers, suppliers, stock, cheques, profit of earlier years). These always equal the lists behind them.
+- **Opening balances** stand against "Opening balances" (3000).
+- **A cheque waits in its own account (1040)** until the bank has it. A bounced cheque opens the bill again.
+- **A bank line is matched only when the user confirms.** The app suggests an entry with the same amount and reference or near date. Money on the statement must be released before it can be cancelled.
+- **Closing a year** checks the data, moves the profit to "Profit of earlier years" (3100) on the last day and locks the year. It can be opened again with a reason. Profit reports leave that entry out.
+- **Only the last 4 digits of a bank account are kept.**

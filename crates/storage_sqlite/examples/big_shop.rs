@@ -3,7 +3,7 @@
 mod common;
 
 use bos_render::{Language, Pictures, bill_pdf};
-use bos_storage_sqlite::{BillFilter, report_list};
+use bos_storage_sqlite::{BillFilter, ReportInfo, report_list};
 use common::*;
 use std::hint::black_box;
 use std::time::Instant;
@@ -113,7 +113,7 @@ fn main() {
     };
     let today = x.s.today();
     let mut slowest = (0.0, "");
-    for (key, _) in report_list() {
+    for ReportInfo { key, .. } in report_list() {
         let t = Instant::now();
         black_box(x.s.report(key, today.add_days(-29), today, true).unwrap());
         let ms = t.elapsed().as_secs_f64() * 1000.0;

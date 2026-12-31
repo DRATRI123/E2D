@@ -874,10 +874,13 @@ fn reports_agree(x: &Shop, parties: &[String]) {
     let get = |key: &str| x.s.report(key, today.add_days(-30), today, true).unwrap();
     let raw = x.raw();
     let ledger = |codes: &[&str]| -codes.iter().map(|c| account(&raw, c)).sum::<i64>();
-    for (key, _) in report_list() {
+    // Reports about other subjects are empty here, but they must run.
+    for r in report_list() {
+        let may_be_empty = !["sales", "gst"].contains(&r.group);
         assert!(
-            !get(key).rows.is_empty() || key == "expenses" || key == "low-stock",
-            "{key} is empty"
+            !get(r.key).rows.is_empty() || may_be_empty,
+            "{} is empty",
+            r.key
         );
     }
     let register = get("sales-register");
@@ -923,7 +926,7 @@ fn reports_agree(x: &Shop, parties: &[String]) {
     );
     assert_eq!(home.sales_today, sum(&register, "total"));
     for p in parties {
-        let r = x.s.statement(p, today, today).unwrap();
+        let r = x.s.statement(Side::Customer, p, today, today).unwrap();
         let m = x.s.party_money(p).unwrap();
         let closing = r.totals.last().unwrap();
         assert_eq!(
@@ -956,7 +959,9 @@ fn statement_and_periods() {
     })
     .unwrap();
     let today = x.s.today();
-    let r = x.s.statement(&c, today.add_days(-25), today).unwrap();
+    let r =
+        x.s.statement(Side::Customer, &c, today.add_days(-25), today)
+            .unwrap();
     let text: Vec<String> = r
         .rows
         .iter()
@@ -1024,9 +1029,23 @@ fn report_words_exist() {
         .id
         .clone();
     let mut all = x.s.export_tables().unwrap();
-    all.push(x.s.statement(&party, today, today).unwrap());
-    for (key, _) in report_list() {
-        all.push(x.s.report(key, today.add_days(-40), today, false).unwrap());
+    all.push(x.s.statement(Side::Customer, &party, today, today).unwrap());
+    for r in report_list() {
+        let report =
+            x.s.report(r.key, today.add_days(-40), today, false)
+                .unwrap();
+        assert!(
+            !report.rows.is_empty() || r.key == "dead-stock",
+            "{}: no sample",
+            r.key
+        );
+        all.push(report);
+    }
+    for a in x.s.accounts().unwrap() {
+        all.push(
+            x.s.account_statement(&a.id, today.add_days(-40), today)
+                .unwrap(),
+        );
     }
     let mut words: std::collections::BTreeSet<String> = ["cash", "upi", "bank", "card", "cheque"]
         .map(String::from)
@@ -1045,6 +1064,12 @@ fn report_words_exist() {
         }
     }
     words.extend(bos_ledger::CHART.iter().map(|c| format!("account-{}", c.1)));
+    words.extend(report_list().iter().map(|r| r.group.to_string()));
+    words.extend(
+        bos_ledger::BOOK_HEADS
+            .iter()
+            .map(|c| format!("account-{}", c.0)),
+    );
     words.extend(
         bos_ledger::EXPENSE_HEADS
             .iter()

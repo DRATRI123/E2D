@@ -327,6 +327,7 @@ impl Core {
             short: p.short,
             below_cost: p.below_cost,
             expired: p.expired,
+            over_limit: p.over_limit,
         })
     }
     pub fn finalize_bill(&self, bill: BillInput) -> Result<BillDetail> {

@@ -10,6 +10,7 @@
 use crate::db::{Action, Change, rows_json};
 use crate::journal::Source;
 use crate::money::{PartyMoney, PaymentInput, account, party_money};
+use crate::settings::read;
 use crate::setup::{clean, clean_lines};
 use crate::{Error, Result};
 use bos_documents::{DocType, Side};
@@ -17,6 +18,7 @@ use bos_domain::{MAX_PAISE, Paise};
 use bos_ledger::{Account, payment_in, payment_out, transfer, transfer_codes};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
+use std::collections::BTreeMap;
 
 /// One side of a settlement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,12 +155,17 @@ impl Action<'_> {
     /// Code of the account that a payment goes into or comes from.
     pub(crate) fn money_account(&self, p: &PaymentInput) -> Result<String> {
         let usual = account(&p.method)?;
-        match &p.bank_account {
-            Some(id) if !id.is_empty() && p.method != "cash" && p.method != "cheque" => self
+        let chosen = match &p.bank_account {
+            Some(id) if !id.is_empty() => Some(id.clone()),
+            _ => read::<BTreeMap<String, String>>(&self.tx, &self.ctx.org, "method_accounts")?
+                .remove(&p.method),
+        };
+        match chosen {
+            Some(id) if p.method != "cash" && p.method != "cheque" => self
                 .tx
                 .query_row(
                     "SELECT a.code FROM accounts a WHERE a.id=?1 AND a.org_id=?2 AND a.role='money'",
-                    [id, &self.ctx.org],
+                    [&id, &self.ctx.org],
                     |r| r.get(0),
                 )
                 .optional()?
@@ -190,6 +197,7 @@ impl Action<'_> {
         &self,
         side: Side,
         incoming: bool,
+        cash: &str,
         p: &PaymentInput,
         party: Option<&str>,
         notes: &str,
@@ -211,12 +219,13 @@ impl Action<'_> {
         self.tx.prepare_cached(
             "INSERT INTO payments (id,org_id,party_id,pay_date,method,amount_paise,reference,user_id,device_id,
                created_ms,direction,number,notes,side,bank_account_id)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,nullif(?15,''))",
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,
+               (SELECT id FROM accounts WHERE org_id=?2 AND code=?15 AND code<>?16))",
         )?
         .execute(params![
             p.id, self.ctx.org, party, self.today.to_string(), p.method, p.amount_paise, clean(&p.reference),
             self.ctx.user, self.ctx.device, self.now, direction, number, clean_lines(notes), side.as_str(),
-            p.bank_account
+            cash, account(&p.method)?.code()
         ])?;
         if p.method == "cheque" {
             self.tx.execute(
@@ -248,7 +257,7 @@ impl Action<'_> {
         if self.payment_exists(&p.id)? {
             return Ok(());
         }
-        self.insert_payment(side, side == Side::Customer, p, party, notes)?;
+        self.insert_payment(side, side == Side::Customer, &cash, p, party, notes)?;
         let used: Paise = bills.iter().map(|b| b.1).sum();
         if used > p.amount_paise {
             return Err(Error::PaymentTooLarge);
@@ -291,7 +300,7 @@ impl Action<'_> {
         if self.payment_exists(&p.id)? {
             return Ok(());
         }
-        self.insert_payment(side, side == Side::Supplier, p, party, notes)?;
+        self.insert_payment(side, side == Side::Supplier, &cash, p, party, notes)?;
         if from.iter().map(|f| f.1).sum::<Paise>() != p.amount_paise {
             return Err(Error::PaymentTooLarge);
         }
@@ -562,6 +571,7 @@ impl Action<'_> {
             )
             .optional()?
             .ok_or(Error::NotFound("payment"))?;
+        self.check_not_matched(id)?;
         if cancelled {
             return Err(Error::PaymentCancelled);
         }

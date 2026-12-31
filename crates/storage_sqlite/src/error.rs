@@ -46,6 +46,22 @@ pub enum Error {
     PeriodLocked(Date),
     #[error("the printed total does not fit the lines, which come to {0} paise")]
     TotalDiffers(bos_domain::Paise),
+    #[error("the coupon {0} cannot be used for this bill")]
+    CouponNotValid(String),
+    #[error("the customer would owe {0} paise more than allowed")]
+    OverLimit(bos_domain::Paise),
+    #[error("debit and credit differ by {0} paise")]
+    NotBalanced(bos_domain::Paise),
+    #[error("the account {0} follows the documents and takes no entries by hand")]
+    ProtectedAccount(String),
+    #[error("the account {0} still has a balance")]
+    AccountInUse(String),
+    #[error("this money is matched with the bank statement of {0}")]
+    OnStatement(Date),
+    #[error("a shift is open already")]
+    ShiftOpen,
+    #[error("the year {0} cannot be closed yet")]
+    YearNotReady(String),
     #[error("goods with serial numbers must arrive at once")]
     TransferSerials,
     #[error("the costing method can only change at the start of a financial year")]
@@ -139,6 +155,14 @@ impl Error {
             Self::BillEntered(n) => ("bill_entered", n.clone()),
             Self::PeriodLocked(d) => ("period_locked", d.indian()),
             Self::TotalDiffers(p) => ("total_differs", bos_domain::format::money(*p)),
+            Self::CouponNotValid(c) => ("coupon_not_valid", c.clone()),
+            Self::OverLimit(p) => ("over_limit", bos_domain::format::money(*p)),
+            Self::NotBalanced(p) => ("not_balanced", bos_domain::format::money(*p)),
+            Self::ProtectedAccount(n) => ("protected_account", n.clone()),
+            Self::AccountInUse(n) => ("account_in_use", n.clone()),
+            Self::OnStatement(d) => ("on_statement", d.indian()),
+            Self::ShiftOpen => ("shift_open", none()),
+            Self::YearNotReady(y) => ("year_not_ready", y.clone()),
             Self::TransferSerials => ("transfer_serials", none()),
             Self::CostingLocked => ("costing_locked", none()),
             Self::DateBeforeLastBill(d) => ("date_before_last_bill", d.indian()),

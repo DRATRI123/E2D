@@ -92,7 +92,8 @@ const CHECKS: [(&str, &str); 20] = [
       GROUP BY id HAVING sum(v)<>0"),
     ("tax_not_equal_ledger",
      "SELECT a.code FROM accounts a WHERE a.code IN ('2100','2110','2120') AND
-        (SELECT coalesce(sum(credit_paise-debit_paise),0) FROM journal_lines WHERE account_id=a.id)
+        (SELECT coalesce(sum(credit_paise-debit_paise),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+          WHERE l.account_id=a.id AND e.source_type NOT IN ('journal','journal_cancel'))
         <> (SELECT coalesce(sum(CASE a.code WHEN '2100' THEN cgst_paise WHEN '2110' THEN sgst_paise
               ELSE igst_paise END * CASE d.doc_type WHEN 'credit_note' THEN -1 ELSE 1 END),0)
             FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL

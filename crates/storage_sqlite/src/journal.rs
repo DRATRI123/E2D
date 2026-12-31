@@ -70,11 +70,16 @@ impl Action<'_> {
 
     /// Posts the mirror image of an earlier entry.
     pub fn reverse(&self, entry: &str, kind: &str, source_id: &str) -> Result<()> {
+        self.reverse_on(entry, kind, source_id, self.today)
+    }
+
+    pub fn reverse_on(&self, entry: &str, kind: &str, source_id: &str, date: Date) -> Result<()> {
+        self.check_open(date)?;
         let id = self.id();
         self.tx.execute(
             "INSERT INTO journal_entries (id,org_id,entry_date,source_type,source_id,reverses_id,created_ms)
              VALUES (?1,?2,?3,?4,?5,?6,?7)",
-            params![id, self.ctx.org, self.today.to_string(), kind, source_id, entry, self.now],
+            params![id, self.ctx.org, date.to_string(), kind, source_id, entry, self.now],
         )?;
         self.tx.execute(
             "INSERT INTO journal_lines SELECT ?1,line_no,account_id,party_id,credit_paise,debit_paise

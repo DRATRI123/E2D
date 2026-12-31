@@ -179,10 +179,10 @@ fn demo_business_is_complete_and_sound() {
     };
     x.assert_sound();
     assert!(x.s.business().unwrap().unwrap().name.starts_with("DEMO"));
-    assert_eq!(count(&x.raw(), "documents"), 49);
+    assert_eq!(count(&x.raw(), "documents"), 52);
     let h = x.s.home().unwrap();
     assert!(
-        h.sales_today > 0 && h.receivable > 0 && h.low_stock > 0,
+        h.sales_today > 0 && h.receivable > 0 && h.low_stock > 0 && h.payable > 0,
         "{h:?}"
     );
     assert!(x.s.month().unwrap().net_profit != 0);

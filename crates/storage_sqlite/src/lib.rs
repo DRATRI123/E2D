@@ -1,7 +1,9 @@
 //! Encrypted SQLite storage and the use cases that run on it.
 //! One business action is one transaction: it is saved completely or not at all.
 mod backup;
+mod bank;
 mod billing;
+mod books;
 mod cancel;
 mod catalog;
 mod checks;
@@ -17,6 +19,7 @@ mod journal;
 mod links;
 mod money;
 mod parties;
+mod pricing;
 mod purchase_returns;
 mod purchases;
 mod receipts;
@@ -26,11 +29,15 @@ mod security;
 mod settings;
 mod settle;
 mod setup;
+mod shifts;
 mod stock;
 mod warehouse;
+mod year;
 
 pub use backup::*;
+pub use bank::*;
 pub use billing::*;
+pub use books::*;
 pub use catalog::*;
 pub use checks::*;
 pub use db::{Env, Store};
@@ -43,10 +50,13 @@ pub use home::*;
 pub use import::*;
 pub use money::*;
 pub use parties::*;
+pub use pricing::*;
 pub use purchases::*;
 pub use reports::*;
 pub use returns::*;
 pub use settings::*;
 pub use setup::*;
+pub use shifts::*;
 pub use stock::{BatchInput, Costing};
 pub use warehouse::*;
+pub use year::*;

@@ -22,6 +22,8 @@ pub struct DocSettings {
     /// Days until a bill is due. None when bills have no due date.
     pub due_days: Option<i64>,
     pub show_earlier_due: bool,
+    /// A customer over the credit limit cannot get a bill, not even with a reason.
+    pub stop_over_limit: bool,
     /// Content keys of pictures saved with `save_picture`.
     pub logo: String,
     pub signature: String,

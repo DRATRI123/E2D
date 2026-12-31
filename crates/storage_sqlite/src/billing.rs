@@ -3,7 +3,7 @@ use crate::catalog::{ProductRow, above_mrp, combo_parts, tax_rate};
 use crate::db::{Action, Change, rows_json};
 use crate::journal::Source;
 use crate::links::rank;
-use crate::money::PaymentInput;
+use crate::money::{PartyMoney, PaymentInput, party_money};
 use crate::settings::DocSettings;
 use crate::setup::{Business, business, clean, clean_lines};
 use crate::stock::{Choice, Movement, Pick, in_base};
@@ -72,6 +72,10 @@ pub struct BillInput {
     pub oversell_reason: Option<String>,
     /// Reason for selling an expired batch. A pharmacy can never do that.
     pub expired_reason: Option<String>,
+    /// Reason for letting a customer owe more than the limit. The settings can forbid it.
+    pub limit_reason: Option<String>,
+    /// Code of a coupon. It takes the place of the discount on the bill.
+    pub coupon: String,
     /// Money taken together with the bill. Several rows for split payment.
     pub payments: Vec<PaymentInput>,
     /// Part of the customer's advance to use for this bill.
@@ -95,6 +99,8 @@ impl Default for BillInput {
             source_id: None,
             oversell_reason: None,
             expired_reason: None,
+            limit_reason: None,
+            coupon: String::new(),
             payments: vec![],
             use_credit_paise: 0,
         }
@@ -112,6 +118,8 @@ pub struct BillPreview {
     pub below_cost: Vec<String>,
     /// Names of items of which only expired or stopped batches are left.
     pub expired: Vec<String>,
+    /// How far this bill would take the customer over the credit limit. 0 when it is fine.
+    pub over_limit: Paise,
 }
 
 /// A bill with prices, tax rates and document type worked out, before anything is saved.
@@ -128,6 +136,8 @@ struct Prepared {
     buyer: Contact,
     settings: DocSettings,
     due_date: Option<Date>,
+    coupon: Option<String>,
+    credit_limit: Option<Paise>,
 }
 
 /// The fields of a new row in `documents`.
@@ -225,13 +235,14 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
     let settings = s.doc_settings()?;
     let registration =
         Registration::parse(&seller.registration).ok_or(Error::Invalid("registration"))?;
-    let (mut treatment, mut credit_days) = (Treatment::Normal, None);
+    let (mut treatment, mut credit_days, mut credit_limit) = (Treatment::Normal, None, None);
     let buyer = match &bill.party_id {
         None => Contact::default(),
         Some(id) => {
             let p = s.party(id)?.party;
             treatment = Treatment::parse(&p.gst_treatment).unwrap_or_default();
             credit_days = p.credit_days;
+            credit_limit = p.credit_limit_paise;
             Contact {
                 name: p.name,
                 name_alt: p.name_alt,
@@ -314,7 +325,7 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
     if without_tax && seller.lut.is_empty() && bill.doc_type.is_bill() {
         return Err(Error::Required("lut"));
     }
-    let calc = calculate(&InvoiceInput {
+    let mut input = InvoiceInput {
         lines,
         charges: charges
             .iter()
@@ -327,7 +338,18 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
         discount: bill.discount,
         supply: decision.supply,
         round_to_rupee: true,
-    })?;
+    };
+    let mut calc = calculate(&input)?;
+    let mut coupon = None;
+    if !bill.coupon.trim().is_empty() {
+        if bill.discount != Discount::None {
+            return Err(Error::Invalid("coupon"));
+        }
+        let (id, discount) = s.coupon(&bill.coupon, calc.payable)?;
+        input.discount = discount;
+        calc = calculate(&input)?;
+        coupon = Some(id);
+    }
     let doc_type = match bill.doc_type {
         t if !t.is_bill() => t,
         _ if decision.bill_of_supply => DocType::BillOfSupply,
@@ -348,7 +370,18 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
         buyer,
         settings,
         due_date: bill.due_date.or(usual.map(|n| today.add_days(n))),
+        coupon,
+        credit_limit,
     })
+}
+
+/// What the customer owes after this bill, above the limit.
+fn over_limit(bill: &BillInput, payable: Paise, m: PartyMoney, limit: Paise) -> Paise {
+    let paid: Paise = bill.payments.iter().map(|p| p.amount_paise).sum();
+    if paid >= payable {
+        return 0;
+    }
+    (m.due_paise - m.advance_paise + payable - paid - limit).max(0)
 }
 
 /// The plain name of a unit enum value, as it is stored.
@@ -391,7 +424,15 @@ impl Store {
                 expired.push(prod.name.clone());
             }
         }
+        let over_limit = match (p.credit_limit, &bill.party_id) {
+            (Some(limit), Some(id)) if p.doc_type.is_bill() => {
+                let m = party_money(&self.conn, &self.context()?.org, id)?;
+                over_limit(bill, p.calc.payable, m, limit)
+            }
+            _ => 0,
+        };
         Ok(BillPreview {
+            over_limit,
             calc: p.calc,
             reason: p.decision.reason,
             doc_type: p.doc_type,
@@ -607,6 +648,14 @@ impl Action<'_> {
         let paid =
             bill.payments.iter().map(|p| p.amount_paise).sum::<Paise>() + bill.use_credit_paise;
         let s = &p.settings;
+        let given = |r: &Option<String>| r.as_deref().map(clean).filter(|r: &String| !r.is_empty());
+        let beyond = given(&bill.limit_reason);
+        if let (Some(limit), Some(id), true) = (p.credit_limit, party, t.is_bill()) {
+            let over = over_limit(bill, c.payable, self.party_money(id)?, limit);
+            if over > 0 && (s.stop_over_limit || beyond.is_none()) {
+                return Err(Error::OverLimit(over));
+            }
+        }
         let extras = Extras {
             bank: s.bank.clone(),
             upi_id: s.upi_id.clone(),
@@ -641,12 +690,15 @@ impl Action<'_> {
             extras,
             bought: None,
         })?;
-        let given = |r: &Option<String>| r.as_deref().map(clean).filter(|r: &String| !r.is_empty());
+        if let Some(coupon) = &p.coupon {
+            self.tx
+                .execute("INSERT INTO coupon_uses VALUES (?1,?2)", [&bill.id, coupon])?;
+        }
         let (oversell, expired) = (given(&bill.oversell_reason), given(&bill.expired_reason));
         if expired.is_some() && p.seller.business_type == "pharmacy" {
             return Err(Error::Expired(String::new()));
         }
-        let reason = [oversell.as_deref(), expired.as_deref()]
+        let reason = [oversell.as_deref(), expired.as_deref(), beyond.as_deref()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()

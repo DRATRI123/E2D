@@ -74,6 +74,9 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Reverse charge with own invoice | In development | `purchases.rs` | Only whole cancelling. **Accountant should check** |
 | Batches, expiry, first to expire first, serial numbers | In development | `store_room.rs`: scenario 15 | No screens yet |
 | Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | No screens yet |
+| Price lists, buy-and-get-free, coupons, credit limit, cash shift | In development | `selling.rs` | No screens yet |
+| Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | No screens yet |
+| 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | No screens yet |
 
 ## Not in R2
 

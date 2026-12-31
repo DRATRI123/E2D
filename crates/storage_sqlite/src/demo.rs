@@ -1,8 +1,9 @@
 //! A separate business with sample data for trying the app. It has its own database file, is
 //! filled through the same functions as a real one, and its name says that it is a demo.
 use crate::{
-    BillInput, BillLineInput, BusinessInput, Env, ExpenseInput, NoteInput, NoteLine, PartyInput,
-    PaymentInput, ProductInput, ReceiptInput, Result, Store,
+    BatchInput, BillInput, BillLineInput, BusinessInput, Env, ExpenseInput, NoteInput, NoteLine,
+    PartyInput, PaymentInput, ProductInput, PurchaseInput, PurchaseLine, ReceiptInput, Result,
+    StockChange, StockReason, Store, UnitRow, VoucherInput, VoucherKind, VoucherLine,
 };
 use bos_documents::DocType;
 use std::path::Path;
@@ -249,5 +250,121 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
         let b = bill(&s, n, t);
         s.finalize_bill(&b)?;
     }
-    Ok(())
+    demo_purchases(&mut s, &products[0].0)
+}
+
+/// A supplier, an order that came in part, batches, and money that went out.
+fn demo_purchases(s: &mut Store, known: &str) -> Result<()> {
+    let today = s.today();
+    let supplier = s.new_id();
+    s.save_party(&PartyInput {
+        id: supplier.clone(),
+        name: "Demo Supplier Ahmedabad".into(),
+        name_alt: "डेमो सप्लायर अहमदाबाद".into(),
+        gstin: demo_gstin("24AAAAA0000A1Z"),
+        state_code: Some("24".into()),
+        is_supplier: true,
+        ..Default::default()
+    })?;
+    let tablets = s.new_id();
+    s.save_product(&ProductInput {
+        id: tablets.clone(),
+        name: "Giloy Tablets".into(),
+        name_alt: "गिलोय टैबलेट".into(),
+        unit: "tab".into(),
+        tax_category: "MEDICINE".into(),
+        track_stock: true,
+        tracking: "expiry".into(),
+        selling_price_e4: 30_000,
+        price_includes_tax: true,
+        purchase_price_e4: 18_000,
+        mrp_paise: Some(3_000),
+        pack_base_e3: 10_000,
+        low_stock_e3: 50_000,
+        units: vec![UnitRow {
+            unit: "strip".into(),
+            base_qty_e3: 10_000,
+            ..Default::default()
+        }],
+        ..Default::default()
+    })?;
+    let line = |product: &str, unit: &str, qty: i64, price: i64| PurchaseLine {
+        product_id: product.into(),
+        unit: unit.into(),
+        qty_e3: qty * 1000,
+        unit_price_e4: price * 10_000,
+        ..Default::default()
+    };
+    let buy = |s: &Store, doc_type, lines| PurchaseInput {
+        id: s.new_id(),
+        doc_type,
+        party_id: supplier.clone(),
+        lines,
+        ..Default::default()
+    };
+    let order = buy(
+        s,
+        DocType::PurchaseOrder,
+        vec![line(&tablets, "strip", 40, 18), line(known, "", 20, 100)],
+    );
+    s.save_purchase(&order)?;
+    let mut part = s.convert_purchase(&order.id, Some(DocType::GoodsReceipt))?;
+    part.id = s.new_id();
+    part.lines.truncate(1);
+    part.lines[0].qty_e3 = 30_000;
+    part.lines[0].damaged_e3 = 1_000;
+    part.lines[0].batch = BatchInput {
+        batch_no: "DEMO-1".into(),
+        expires_on: Some(today.add_days(45)),
+        ..Default::default()
+    };
+    s.save_purchase(&part)?;
+    let mut bill = s.convert_purchase(&part.id, Some(DocType::PurchaseInvoice))?;
+    bill.id = s.new_id();
+    bill.ref_number = "DEMO/101".into();
+    bill.payments = vec![PaymentInput {
+        id: s.new_id(),
+        method: "bank".into(),
+        amount_paise: 30_000,
+        ..Default::default()
+    }];
+    s.save_purchase(&bill)?;
+    s.change_stock(&StockChange {
+        product_id: tablets,
+        change_e3: -10_000,
+        why: StockReason::Damage,
+        reason: "Demo".into(),
+        ..Default::default()
+    })?;
+    let accounts = s.accounts()?;
+    let id = |code: &str| {
+        accounts
+            .iter()
+            .find(|a| a.code == code)
+            .map(|a| a.id.clone())
+    };
+    let lines = [("1010", 200_000), ("1000", -200_000)]
+        .into_iter()
+        .filter_map(|(code, amount_paise)| {
+            id(code).map(|account_id| VoucherLine {
+                account_id,
+                amount_paise,
+            })
+        })
+        .collect();
+    s.save_voucher(&VoucherInput {
+        id: s.new_id(),
+        kind: VoucherKind::Contra,
+        lines,
+        notes: "Demo".into(),
+        ..Default::default()
+    })
+}
+
+/// A number with the right check digit that no real business can have.
+fn demo_gstin(first: &str) -> String {
+    ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars())
+        .map(|c| format!("{first}{c}"))
+        .find(|g| bos_compliance_in::check_gstin(g).is_ok())
+        .unwrap_or_default()
 }

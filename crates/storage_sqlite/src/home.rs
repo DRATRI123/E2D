@@ -15,6 +15,10 @@ pub struct Home {
     pub receivable: Paise,
     /// Money of customers that is still with us.
     pub advances: Paise,
+    /// Unpaid bills of suppliers.
+    pub payable: Paise,
+    /// Batches in stock that are expired or expire within 30 days.
+    pub expiring: i64,
     pub low_stock: i64,
     pub products: i64,
     pub parties: i64,
@@ -27,6 +31,8 @@ pub struct Home {
 #[derive(Debug, Clone, Default)]
 pub struct Month {
     pub sales: Paise,
+    /// Bills of suppliers minus returns.
+    pub purchases: Paise,
     pub received: Paise,
     pub expenses: Paise,
     pub new_parties: i64,
@@ -68,6 +74,13 @@ impl Store {
         (h.received_today, h.expenses_today) = self.money_between(today, today)?;
         h.receivable = -self.balance("1100")?;
         h.advances = self.balance("2000")?;
+        h.payable = self.balance("2010")?;
+        h.expiring = self.conn.query_row(
+            "SELECT count(*) FROM batches b JOIN batch_balances k ON k.batch_id=b.id
+             WHERE b.org_id=?1 AND b.expires_on<=?2 AND k.warehouse_id=?3 AND k.qty_e3>0",
+            [&c.org, &today.add_days(30).to_string(), &c.warehouse],
+            |r| r.get(0),
+        )?;
         // "+" makes SQLite read the products in file order. By index it was 15 times slower.
         (h.products, h.low_stock) = self.conn.query_row(
             "SELECT count(*), coalesce(sum(p.track_stock=1 AND coalesce(b.qty_e3,0)<=p.low_stock_e3),0)
@@ -97,6 +110,13 @@ impl Store {
                  FROM documents d JOIN document_status s ON s.document_id=d.id
                  WHERE d.org_id=?1 AND d.doc_date BETWEEN ?2 AND ?3 AND +d.doc_type IN {SALES} AND s.cancelled_ms IS NULL"
             ),
+            [&c.org, &from, &to],
+            |r| r.get(0),
+        )?;
+        m.purchases = self.conn.query_row(
+            "SELECT coalesce(sum(CASE d.doc_type WHEN 'purchase_return' THEN -d.payable_paise ELSE d.payable_paise END),0)
+             FROM documents d JOIN document_status s ON s.document_id=d.id WHERE d.org_id=?1 AND d.doc_date BETWEEN ?2 AND ?3
+               AND +d.doc_type IN ('purchase_invoice','purchase_return') AND s.cancelled_ms IS NULL",
             [&c.org, &from, &to],
             |r| r.get(0),
         )?;
@@ -131,7 +151,7 @@ impl Store {
             .conn
             .prepare_cached(
                 "SELECT (SELECT coalesce(sum(p.amount_paise),0) FROM payments p JOIN payment_status s ON s.payment_id=p.id
-                         WHERE p.org_id=?1 AND p.pay_date BETWEEN ?2 AND ?3 AND p.direction='in' AND s.cancelled_ms IS NULL),
+                         WHERE p.org_id=?1 AND p.pay_date BETWEEN ?2 AND ?3 AND p.direction='in' AND p.side='customer' AND s.cancelled_ms IS NULL),
                         (SELECT coalesce(sum(e.amount_paise),0) FROM expenses e JOIN expense_status s ON s.expense_id=e.id
                          WHERE e.org_id=?1 AND e.expense_date BETWEEN ?2 AND ?3 AND s.cancelled_ms IS NULL)",
             )?

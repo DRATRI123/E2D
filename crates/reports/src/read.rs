@@ -65,6 +65,10 @@ fn text(d: &Data) -> String {
             let s = format!("{f:.4}");
             s.trim_end_matches('0').trim_end_matches('.').to_string()
         }
+        Data::DateTime(d) if d.is_datetime() => {
+            let (y, m, d, ..) = d.to_ymd_hms_milli();
+            format!("{y:04}-{m:02}-{d:02}")
+        }
         Data::Empty | Data::Error(_) => String::new(),
         other => other.to_string().trim().to_string(),
     }
@@ -173,5 +177,36 @@ mod tests {
         // Our own CSV comes back the same as well.
         let t = read(&r.to_csv(&|k| k.into())).unwrap();
         assert_eq!(t.rows, [["=नीम", "199.99", "8901234567890"]]);
+    }
+
+    #[test]
+    fn excel_dates_become_dates() {
+        let r = Report {
+            key: "x",
+            heading: vec![],
+            period: None,
+            columns: vec![
+                Column {
+                    key: "Date",
+                    kind: Kind::Date,
+                },
+                Column {
+                    key: "Name",
+                    kind: Kind::Text,
+                },
+            ],
+            rows: vec![Row {
+                cells: vec![
+                    Cell::Date("2026-12-30".parse().unwrap()),
+                    Cell::Text("a".into()),
+                ],
+                id: None,
+            }],
+            totals: vec![],
+            previous: vec![],
+            link: "",
+        };
+        let t = read(&to_xlsx(&[r], &|k| k.to_string()).unwrap()).unwrap();
+        assert!(t.rows.iter().any(|r| r[0] == "2026-12-30"), "{t:?}");
     }
 }

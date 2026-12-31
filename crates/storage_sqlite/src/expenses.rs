@@ -1,7 +1,7 @@
 //! Money spent on running the business. Stock purchases are separate and come in R3.
 use crate::db::{Action, Change, rows_json};
 use crate::journal::Source;
-use crate::money::{PaymentInput, account};
+use crate::money::PaymentInput;
 use crate::setup::clean;
 use crate::{Error, Result, Store};
 use bos_domain::{Date, MAX_PAISE, Paise};
@@ -47,7 +47,7 @@ impl Store {
     pub fn expense_heads(&self) -> Result<Vec<ExpenseHead>> {
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(
-            "SELECT code,name,is_system FROM accounts WHERE org_id=?1 AND kind='expense' AND code>='6000' ORDER BY code",
+            "SELECT code,name,is_system FROM accounts WHERE org_id=?1 AND kind='expense' AND code>='6000' AND archived=0 ORDER BY code",
         )?;
         let rows = st.query_map([&c.org], |r| {
             Ok(ExpenseHead {
@@ -109,6 +109,7 @@ impl Store {
             return Err(Error::Required("reason"));
         }
         self.action(|a| {
+            a.check_not_matched(id)?;
             let n = a.tx.execute(
                 "UPDATE expense_status SET cancelled_ms=?2,cancel_reason=?3 WHERE expense_id=?1 AND cancelled_ms IS NULL",
                 params![id, a.now, reason],
@@ -156,7 +157,17 @@ impl Store {
 impl Action<'_> {
     fn save_expense(&self, e: &ExpenseInput, date: Date) -> Result<()> {
         let p = &e.payment;
-        let cash = account(&p.method)?;
+        // A cheque for an expense is taken from the bank at once; only the cheques of customers
+        // and suppliers are followed until they clear.
+        let cash = self.money_account(&PaymentInput {
+            method: if p.method == "cheque" {
+                "bank"
+            } else {
+                &p.method
+            }
+            .into(),
+            ..p.clone()
+        })?;
         if !(1..=MAX_PAISE).contains(&p.amount_paise) {
             return Err(Error::Invalid("amount"));
         }
@@ -182,7 +193,9 @@ impl Action<'_> {
             .to_string();
         self.tx.execute(
             "INSERT INTO expenses (id,org_id,branch_id,account_id,expense_date,method,amount_paise,paid_to,notes,
-               user_id,device_id,created_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+               user_id,device_id,created_ms,bank_account_id)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,
+               (SELECT id FROM accounts WHERE org_id=?2 AND code=?13 AND code<>'1000'))",
             params![
                 p.id,
                 self.ctx.org,
@@ -195,7 +208,8 @@ impl Action<'_> {
                 notes,
                 self.ctx.user,
                 self.ctx.device,
-                self.now
+                self.now,
+                cash
             ],
         )?;
         self.tx.execute(
@@ -209,7 +223,7 @@ impl Action<'_> {
             reverses: None,
         };
         self.post_on(
-            &transfer_codes(&e.head, cash.code(), p.amount_paise)?,
+            &transfer_codes(&e.head, &cash, p.amount_paise)?,
             source,
             date,
         )?;

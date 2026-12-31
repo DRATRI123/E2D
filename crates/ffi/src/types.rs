@@ -291,6 +291,8 @@ pub struct BillPreview {
     pub below_cost: Vec<String>,
     /// Only expired or stopped batches are left of these.
     pub expired: Vec<String>,
+    /// How far this bill would take the customer over the credit limit.
+    pub over_limit: i64,
 }
 
 #[derive(uniffi::Record)]
@@ -445,6 +447,8 @@ pub struct Home {
     pub expenses_today: i64,
     pub receivable: i64,
     pub advances: i64,
+    pub payable: i64,
+    pub expiring: i64,
     pub low_stock: i64,
     pub products: i64,
     pub parties: i64,
@@ -461,6 +465,8 @@ impl From<s::Home> for Home {
             expenses_today: h.expenses_today,
             receivable: h.receivable,
             advances: h.advances,
+            payable: h.payable,
+            expiring: h.expiring,
             low_stock: h.low_stock,
             products: h.products,
             parties: h.parties,
@@ -494,6 +500,8 @@ pub struct ReportQuery {
 pub struct ReportName {
     pub key: String,
     pub title: String,
+    /// Title of the subject the report belongs to.
+    pub group: String,
     /// False for reports about this moment, such as stock.
     pub has_period: bool,
 }
