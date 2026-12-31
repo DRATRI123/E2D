@@ -417,6 +417,18 @@ CREATE TABLE prescriptions (
   prescribed_on TEXT,
   created_ms INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+-- Pictures of papers that belong to a record. The picture itself is in files.
+CREATE TABLE attachments (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  entity TEXT NOT NULL CHECK (entity IN ('document','payment','product','party')),
+  entity_id TEXT NOT NULL,
+  sha256 TEXT NOT NULL REFERENCES files(sha256),
+  name TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  removed_ms INTEGER
+) STRICT;
+CREATE INDEX attachments_of ON attachments (entity, entity_id);
 CREATE TABLE health_access_log (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id),

@@ -1,16 +1,19 @@
 //! Bills, receipts and reports as PDF. The same bill with the same options always gives the
 //! same bytes.
+mod barcode;
 mod canvas;
 mod labels;
 mod page;
 mod parts;
 mod receipt;
+mod stickers;
 mod table;
 mod text;
 
 pub use bos_documents::CopyMark;
 pub use labels::Language;
 pub use parts::{share_text, upi_link};
+pub use stickers::{LabelPaper, stickers_pdf};
 pub use table::report_pdf;
 
 use bos_documents::{DocType, Paper, PrintBill, PrintOptions, PrintReceipt};

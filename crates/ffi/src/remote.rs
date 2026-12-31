@@ -129,6 +129,7 @@ pub type ImportKind = s::ImportKind;
 pub enum ImportKind {
     Products,
     Parties,
+    Bills,
 }
 
 pub type Business = s::BusinessInput;

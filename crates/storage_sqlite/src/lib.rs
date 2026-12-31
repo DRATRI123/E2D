@@ -1,9 +1,12 @@
 //! Encrypted SQLite storage and the use cases that run on it.
 //! One business action is one transaction: it is saved completely or not at all.
+mod attachments;
 mod backup;
 mod bank;
+mod barcodes;
 mod billing;
 mod books;
+mod bulk;
 mod cancel;
 mod catalog;
 mod checks;
@@ -38,10 +41,13 @@ mod stock;
 mod warehouse;
 mod year;
 
+pub use attachments::Attachment;
 pub use backup::*;
 pub use bank::*;
+pub use barcodes::{ScaleSettings, Scanned};
 pub use billing::*;
 pub use books::*;
+pub use bulk::{BulkBill, BulkResult};
 pub use catalog::*;
 pub use checks::*;
 pub use db::{Env, Store};

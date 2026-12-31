@@ -418,6 +418,18 @@ pub struct PrintTax {
     pub igst: Paise,
 }
 
+/// One label to stick on goods.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PriceLabel {
+    pub shop: String,
+    pub name: String,
+    pub name_alt: String,
+    pub code: String,
+    pub mrp: Option<Paise>,
+    /// Selling price with tax, when it differs from the MRP.
+    pub price: Option<Paise>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

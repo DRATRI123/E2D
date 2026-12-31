@@ -116,6 +116,12 @@ enum Op {
         side: f32,
         code: QrCode,
     },
+    /// Black bars as start and width.
+    Bars {
+        y: f32,
+        height: f32,
+        bars: Vec<(f32, f32)>,
+    },
 }
 
 pub struct Canvas {
@@ -217,6 +223,9 @@ impl Canvas {
         if let Ok(code) = QrCode::encode_text(text, QrCodeEcc::Medium) {
             self.push(Op::Qr { x, y, side, code });
         }
+    }
+    pub fn bars(&mut self, y: f32, height: f32, bars: Vec<(f32, f32)>) {
+        self.push(Op::Bars { y, height, bars });
     }
     pub fn new_page(&mut self) {
         self.pages.push(vec![]);
@@ -336,6 +345,18 @@ fn draw(s: &mut krilla::surface::Surface, op: &Op) {
                 s.push_transform(&Transform::from_translate(*x, *y));
                 s.draw_image(image.clone(), size);
                 s.pop();
+            }
+        }
+        Op::Bars { y, height, bars } => {
+            for (x, width) in bars {
+                if let Some(r) = Rect::from_xywh(*x, *y, *width, *height) {
+                    path.push_rect(r);
+                }
+            }
+            s.set_stroke(None);
+            s.set_fill(fill(BLACK));
+            if let Some(p) = path.finish() {
+                s.draw_path(&p);
             }
         }
         Op::Qr { x, y, side, code } => {

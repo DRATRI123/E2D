@@ -326,3 +326,33 @@ fn packing_list_and_einvoice() {
         }
     }
 }
+
+#[test]
+fn labels_with_barcodes() {
+    let label = |name: &str, code: &str, mrp| bos_documents::PriceLabel {
+        shop: "Shree Ayurved Store".into(),
+        name: name.into(),
+        name_alt: "अश्वगंधा चूर्ण".into(),
+        code: code.into(),
+        mrp,
+        price: Some(9_500),
+    };
+    let all = [
+        label("Ashwagandha Churna 100 g", "8901234567894", Some(12_000)),
+        label(
+            "Neem Soap with a very long name that cannot fit",
+            "27461835",
+            None,
+        ),
+        label("Loose", "KK-2041/b", Some(1_234_567_800)),
+        label("Odd", "1234567", Some(100)),
+    ];
+    use bos_render::{LabelPaper::*, stickers_pdf};
+    for paper in [Sheet65, Sheet40, Sheet24, Roll50, Roll38] {
+        for lang in [Language::English, Language::Hindi] {
+            let pdf = stickers_pdf(&all, lang, paper, 3).unwrap();
+            assert!(pdf.starts_with(b"%PDF"));
+            keep(&format!("labels-{paper:?}-{lang:?}"), &pdf);
+        }
+    }
+}

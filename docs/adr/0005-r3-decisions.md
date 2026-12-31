@@ -61,3 +61,11 @@ Date: 2026-12-31. Status: accepted, changed when the accountant says so.
 - **The bill keeps the licence numbers of its day.**
 - **The label list and the claims check only point at things.** They never say that a label or a text is allowed.
 - **Loss by drying or sorting** is its own reason in the stock, so the owner sees how much weight herbs lose. Yield and recipes come with Manufacturing.
+
+## Shop tools
+
+- **Bills from Excel are never made twice.** The same file on the same day gives the same bill ids. If the phone stops in the middle, the owner imports the file again and only the missing bills are made.
+- **Bills from Excel carry today's date**, like every other bill. Customers must exist already; the app never makes one silently from a name.
+- **Labels use Code 128.** It holds the digits of EAN-13 as well as own codes. Own codes have 8 digits, so nobody takes them for the code of another maker.
+- **The label shows a price only with tax included or as MRP.** It is a shop label, not the declaration that the law wants on a packet.
+- **Pictures are kept inside the encrypted database**, 10 for each record, so a backup holds them. A picture on a bill with a prescription counts as health data and is logged.

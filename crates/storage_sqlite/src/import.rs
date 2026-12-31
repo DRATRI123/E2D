@@ -16,6 +16,8 @@ use serde_json::json;
 pub enum ImportKind {
     Products,
     Parties,
+    /// Lines of bills. They go through `bulk_bills`, not through `import`.
+    Bills,
 }
 
 /// Field and the column titles by which it is recognised, without spaces and signs.
@@ -162,6 +164,72 @@ const PARTY_FIELDS: [Field; 7] = [
     ),
 ];
 
+const BILL_FIELDS: [Field; 8] = [
+    (
+        "bill-number",
+        &[
+            "bill",
+            "billno",
+            "billnumber",
+            "invoice",
+            "invoiceno",
+            "invoicenumber",
+            "no",
+            "srno",
+            "बिल",
+            "बिलनंबर",
+        ],
+    ),
+    (
+        "customer",
+        &[
+            "customer",
+            "customername",
+            "party",
+            "partyname",
+            "phone",
+            "mobile",
+            "gstin",
+            "name",
+            "ग्राहक",
+        ],
+    ),
+    (
+        "item",
+        &[
+            "item",
+            "itemname",
+            "product",
+            "productname",
+            "barcode",
+            "particulars",
+            "description",
+            "वस्तु",
+        ],
+    ),
+    ("quantity", &["quantity", "qty", "मात्रा"]),
+    ("unit", &["unit", "uom", "इकाई"]),
+    (
+        "price",
+        &["price", "rate", "saleprice", "sellingprice", "दाम", "मूल्य"],
+    ),
+    (
+        "discount",
+        &["discount", "discount%", "disc", "disc%", "छूट"],
+    ),
+    (
+        "method",
+        &[
+            "paidby",
+            "payment",
+            "paymentmode",
+            "method",
+            "mode",
+            "भुगतान",
+        ],
+    ),
+];
+
 /// Choices for the whole file.
 #[derive(Debug, Clone, Default)]
 pub struct ImportOptions {
@@ -200,10 +268,11 @@ pub fn import_fields(kind: ImportKind) -> Vec<&'static str> {
     fields(kind).iter().map(|f| f.0).collect()
 }
 
-fn fields(kind: ImportKind) -> &'static [Field] {
+pub(crate) fn fields(kind: ImportKind) -> &'static [Field] {
     match kind {
         ImportKind::Products => &PRODUCT_FIELDS,
         ImportKind::Parties => &PARTY_FIELDS,
+        ImportKind::Bills => &BILL_FIELDS,
     }
 }
 
@@ -231,7 +300,7 @@ pub fn guess_columns(kind: ImportKind, headers: &[String]) -> Vec<Option<usize>>
 }
 
 /// A mistake in the file, which only affects its row.
-fn row_error(row: usize, e: Error) -> Result<RowError> {
+pub(crate) fn row_error(row: usize, e: Error) -> Result<RowError> {
     let (code, detail) = e.code();
     match e {
         Error::Db(_) | Error::Io(_) | Error::Json(_) | Error::Unbalanced(_) | Error::Busy => Err(e),
@@ -239,7 +308,7 @@ fn row_error(row: usize, e: Error) -> Result<RowError> {
     }
 }
 
-fn number(text: &str, decimals: u32, field: &'static str) -> Result<i64> {
+pub(crate) fn number(text: &str, decimals: u32, field: &'static str) -> Result<i64> {
     let t = text
         .trim_start_matches(['₹', ' '])
         .trim_start_matches("Rs.")
@@ -264,6 +333,9 @@ impl Store {
         if o.columns.len() != fields(kind).len() || o.columns[0].is_none() {
             return Err(Error::Required("name"));
         }
+        if kind == ImportKind::Bills {
+            return Err(Error::Invalid("import"));
+        }
         let registration = self.registration_type()?;
         let mut result = ImportResult::default();
         let done = self.action(|a| {
@@ -277,7 +349,7 @@ impl Store {
                 a.tx.execute_batch("SAVEPOINT row")?;
                 let one = match kind {
                     ImportKind::Products => a.import_product(&get, o),
-                    ImportKind::Parties => a.import_party(&get, &registration),
+                    ImportKind::Parties | ImportKind::Bills => a.import_party(&get, &registration),
                 };
                 match one {
                     Ok(id) => {
@@ -362,6 +434,7 @@ fn entity(kind: ImportKind) -> &'static str {
     match kind {
         ImportKind::Products => "product",
         ImportKind::Parties => "party",
+        ImportKind::Bills => "bill",
     }
 }
 

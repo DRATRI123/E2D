@@ -32,6 +32,8 @@ pub enum Error {
     NoTaxRate { category: String, date: Date },
     #[error("not enough stock of {name}: {available} left")]
     NotEnoughStock { name: String, available: String },
+    #[error("{0} needs a prescription")]
+    PrescriptionNeeded(String),
     #[error("expired: {0}")]
     Expired(String),
     #[error("this batch is stopped: {0}")]
@@ -145,9 +147,13 @@ impl Error {
             Self::BarcodeExists(n) => ("barcode_exists", n.clone()),
             Self::AboveMrp(n) => ("above_mrp", n.clone()),
             Self::NoTaxRate { .. } => ("no_tax_rate", none()),
+            Self::NotEnoughStock { name, available } if available.is_empty() => {
+                ("not_enough_stock", name.clone())
+            }
             Self::NotEnoughStock { name, available } => {
                 ("not_enough_stock", format!("{name}: {available}"))
             }
+            Self::PrescriptionNeeded(n) => ("prescription_needed", n.clone()),
             Self::Expired(n) => ("expired", n.clone()),
             Self::BatchBlocked(n) => ("batch_blocked", n.clone()),
             Self::BatchDiffers(n) => ("batch_differs", n.clone()),
