@@ -1,24 +1,32 @@
 package app.businessos.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import app.businessos.R
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.businessos.R
 import app.businessos.device.exportFolder
 import app.businessos.device.readPicked
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.bos_core.BulkOutcome
 import uniffi.bos_core.Choice
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.ImportKind
@@ -44,11 +52,13 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
     var includes by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf<ImportOutcome?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var bills by remember { mutableStateOf<BulkOutcome?>(null) }
     val past by rememberLoad { read { taxCategories() to imports() } }
 
     fun use(t: ImportTable?, k: ImportKind) {
         columns = t?.guess(k).orEmpty()
         result = null
+        bills = null
         saved = false
         kind = k
     }
@@ -68,7 +78,8 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
     FormScreen(stringResource(R.string.import_title), onBack) {
         Text(stringResource(R.string.import_text))
         Chips(
-            listOf(ImportKind.PRODUCTS.name to stringResource(R.string.tab_products), ImportKind.PARTIES.name to stringResource(R.string.tab_parties)),
+            listOf(ImportKind.PRODUCTS.name to stringResource(R.string.tab_products), ImportKind.PARTIES.name to stringResource(R.string.tab_parties),
+                ImportKind.BILLS.name to stringResource(R.string.bulk_bills)),
             kind.name,
         ) { use(table, ImportKind.valueOf(it)) }
         SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { action.run { pick.launch(arrayOf("*/*")) } }
@@ -87,6 +98,7 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 PickField(f.title, choices, at?.toString() ?: "", at?.let { first.getOrNull(it) }?.ifEmpty { null }) { code ->
                     columns = columns.toMutableList().also { it[i] = code.toUIntOrNull() }
                     result = null
+                    bills = null
                 }
             }
             if (kind == ImportKind.PRODUCTS) {
@@ -101,7 +113,12 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 }
             }
             val r = result
-            if (r == null) MainButton(stringResource(R.string.check_file), action) {
+            if (kind == ImportKind.BILLS) BulkBills(bills, saved, action, { action.run { bills = app.read { bulkBills(t, columns, false) } } }) {
+                action.run {
+                    bills = app.write { bulkBills(t, columns, true) }
+                    saved = true
+                }
+            } else if (r == null) MainButton(stringResource(R.string.check_file), action) {
                 action.run { result = app.read { importTable(kind, t, settings, null) } }
             } else ImportResult(r, saved) {
                 if (!saved && r.added > 0u) MainButton(stringResource(R.string.import_now, r.added.toLong()), action) {
@@ -128,6 +145,26 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
             for (run in runs) PastImport(run)
         }
         Muted(stringResource(R.string.ask_accountant))
+    }
+}
+
+/** Shows every bill before it is made. A bill that this file made before is not made again. */
+@Composable
+private fun BulkBills(o: BulkOutcome?, saved: Boolean, action: Action, onCheck: () -> Unit, onSave: () -> Unit) {
+    val context = LocalContext.current
+    Muted(stringResource(R.string.bulk_bills_help))
+    if (o == null) return MainButton(stringResource(R.string.check_file), action, onClick = onCheck)
+    val new = o.bills.count { !it.already }
+    Panel {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (saved) StatusChip(stringResource(R.string.bulk_made, o.bills.count { it.number.isNotEmpty() && !it.already }), Tone.Good)
+            for (e in o.errors.take(20)) Text(stringResource(R.string.row_error, e.row.toInt(), errorText(context, CoreException.Failed(e.code, e.detail))), color = MaterialTheme.colorScheme.error)
+            for (b in o.bills.take(100)) {
+                AmountRow(listOf(b.number, b.customer).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { stringResource(R.string.walk_in) }, rupees(b.payable))
+                if (b.already) Muted(stringResource(R.string.bulk_already))
+            }
+            if (!saved && new > 0) MainButton(stringResource(R.string.bulk_make, new), action, onClick = onSave)
+        }
     }
 }
 

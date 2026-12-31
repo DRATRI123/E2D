@@ -73,6 +73,9 @@ fun receipt(pdf: File, dots: Int, out: OutputStream) {
     out.write(byteArrayOf(0x1D, 0x56, 66, 0)) // cut, where the printer has a knife
 }
 
+/** Opens a cash drawer that hangs on the receipt printer. */
+fun openDrawer(context: Context, address: String) = send(context, address) { it.write(byteArrayOf(0x1B, 0x70, 0, 25, 120)) }
+
 /** Prints plain English as text and [hindi] as a picture. */
 fun printTest(context: Context, address: String, english: String, hindi: String) = send(context, address) {
     it.write(testReceipt(english, hindi))

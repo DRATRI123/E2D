@@ -27,14 +27,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
 import app.businessos.device.shareText
+import java.io.File
 import uniffi.bos_core.BillDetail
 import uniffi.bos_core.BillRow
 import uniffi.bos_core.DocStatus
 import uniffi.bos_core.DocType
+import uniffi.bos_core.Prescription
 import uniffi.bos_core.Totals
 import uniffi.bos_core.formatPercent
 
-private enum class Doing { Nothing, Pay, Advance, Cancel, Close, WriteOff, Print, Share, Qr }
+private enum class Doing { Nothing, Pay, Advance, Cancel, Close, WriteOff, Print, Share, Qr, Prescription }
 
 @Composable
 fun BillScreen(id: String, isNew: Boolean, onBack: () -> Unit, open: (String) -> Unit) {
@@ -102,8 +104,21 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
             }
         }
         Attachments("document", row.id)
+        val pharmacy by rememberLoad { read { packs().pharmacy == true } }
+        val goods = row.isBill || row.docType == DocType.DELIVERY_CHALLAN
+        val listName = stringResource(R.string.packing_list)
         Section(stringResource(R.string.more_actions))
         Panel {
+            if (goods || row.docType == DocType.CREDIT_NOTE) {
+                MenuRow(stringResource(R.string.eway_and_einvoice), stringResource(R.string.eway_and_einvoice_help)) { open("papers/${row.id}") }
+            }
+            if (goods) MenuRow(listName, stringResource(R.string.packing_list_help)) {
+                app.export("$listName ${row.number}.pdf") { File(it).writeBytes(packingList(row.id, setting("bill_language") ?: "en", docSettings().print)) }
+                open("downloads")
+            }
+            if (row.isBill && (pharmacy as? Load.Ready)?.value == true) {
+                MenuRow(stringResource(R.string.prescription), stringResource(R.string.prescription_look_help)) { doing = Doing.Prescription }
+            }
             if (row.isBill || row.docType in REPEATS) MenuRow(stringResource(R.string.repeat_bill), stringResource(R.string.repeat_bill_help)) {
                 action.run {
                     app.cart.show(app.read { duplicate(row.id) })
@@ -134,6 +149,7 @@ private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
     }
     when (doing) {
         Doing.Nothing -> {}
+        Doing.Prescription -> PrescriptionView(row.id, done)
         Doing.Pay -> TakePayment(row, done)
         Doing.Advance -> UseAdvance(b, done)
         Doing.WriteOff -> AskReason(

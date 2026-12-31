@@ -220,7 +220,37 @@ private fun Routes(nav: NavHostController, pad: PaddingValues, onList: (DocType)
         composable("design") { DesignScreen(back, nav::navigate) }
         composable("branches") { BranchesScreen(back, nav::navigate) }
         composable("addbranch") { AddBranchScreen(back) }
-        composable("product/{id}") { ProductForm(it.arg("id"), back) }
+        composable("product/{id}") { ProductForm(it.arg("id"), nav::navigate, back) }
+        composable("stock") { StockScreen(back, nav::navigate) }
+        composable("expiring") { ExpiringScreen(back) }
+        composable("batches/{id}") { BatchesScreen(it.arg("id"), back) }
+        composable("changestock/{id}") { ChangeStockScreen(it.arg("id"), back) }
+        composable("rooms") { RoomsScreen(back) }
+        composable("transfers") { TransfersScreen(back, nav::navigate) }
+        composable("newtransfer") { NewTransferScreen(back) }
+        composable("counts") { CountsScreen(back, nav::navigate) }
+        composable("count/{id}") { CountScreen(it.arg("id"), back) }
+        composable("prices") { PricesScreen(back, nav::navigate) }
+        composable("pricelist/{id}") { PriceListScreen(it.arg("id"), back) }
+        composable("schemes") { SchemesScreen(back) }
+        composable("coupons") { CouponsScreen(back) }
+        composable("labels") { LabelsScreen(back, nav::navigate) }
+        composable("scale") { ScaleScreen(back) }
+        composable("counter") { CounterScreen(back, nav::navigate) }
+        composable("books") { BooksScreen(back, nav::navigate) }
+        composable("accounts") { AccountsScreen(back) }
+        composable("vouchers") { VouchersScreen(back, nav::navigate) }
+        composable("newvoucher") { NewVoucherScreen(back) }
+        composable("years") { YearsScreen(back) }
+        composable("reconcile") { BankMatchScreen(back) }
+        composable("cheques") { ChequesScreen(back, nav::navigate) }
+        composable("gst") { GstScreen(back, nav::navigate) }
+        composable("gst/{from}/{to}") { GstPeriodScreen(it.arg("from"), it.arg("to"), back, nav::navigate) }
+        composable("papers/{id}") { GstPapersScreen(it.arg("id"), back, nav::navigate) }
+        composable("medicines") { MedicineHomeScreen(back, nav::navigate) }
+        composable("claims") { ClaimsScreen(back) }
+        composable("medicine/{id}") { MedicineScreen(it.arg("id"), back, nav::navigate) }
+        composable("shifts") { ShiftsScreen(back) }
         composable("party/{id}") { PartyScreen(it.arg("id"), back, nav::navigate) }
         composable("partyform/{id}") { PartyForm(it.arg("id"), back) }
         composable("company") { CompanyScreen(back) }

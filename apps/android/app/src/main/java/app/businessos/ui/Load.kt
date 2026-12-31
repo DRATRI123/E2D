@@ -191,6 +191,23 @@ fun errorText(context: Context, e: Throwable): String {
         "year_not_ready" -> R.string.err_year_not_ready
         "on_statement" -> R.string.err_on_statement
         "prescription_needed" -> R.string.err_prescription_needed
+        "state_missing" -> R.string.err_state_missing
+        "gstin_missing" -> R.string.err_gstin_missing
+        "hsn_missing" -> R.string.err_hsn_missing
+        "hsn_short" -> R.string.err_hsn_short
+        "einvoice_not_needed" -> R.string.err_einvoice_not_needed
+        "name_short" -> R.string.err_name_short
+        "address_missing" -> R.string.err_address_missing
+        "city_missing" -> R.string.err_city_missing
+        "pin_missing" -> R.string.err_pin_missing
+        "number_not_allowed" -> R.string.err_number_not_allowed
+        "too_many_lines" -> R.string.err_too_many_lines
+        "eway_not_possible" -> R.string.err_eway_not_possible
+        "purpose_missing" -> R.string.err_purpose_missing
+        "distance_wrong" -> R.string.err_distance_wrong
+        "transport_missing" -> R.string.err_transport_missing
+        "vehicle_missing" -> R.string.err_vehicle_missing
+        "transport_paper_missing" -> R.string.err_transport_paper_missing
         "not_found" -> R.string.err_not_found
         else -> return context.getString(R.string.err_other, "${e.code} ${e.detail}")
     }

@@ -1,6 +1,7 @@
 package app.businessos.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.pm.PackageManager
 import android.os.Build
@@ -50,9 +51,15 @@ fun MoreScreen(open: (String) -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             Setting(stringResource(R.string.money)) {}
             MenuRow(stringResource(R.string.purchases), stringResource(R.string.purchases_help)) { open("purchases") }
+            MenuRow(stringResource(R.string.counter), stringResource(R.string.counter_help)) { open("counter") }
+            MenuRow(stringResource(R.string.stock), stringResource(R.string.stock_help)) { open("stock") }
+            MenuRow(stringResource(R.string.prices_and_offers), stringResource(R.string.prices_and_offers_help)) { open("prices") }
             MenuRow(stringResource(R.string.payments), stringResource(R.string.payments_help)) { open("payments") }
             MenuRow(stringResource(R.string.expenses)) { open("expenses") }
             MenuRow(stringResource(R.string.reports)) { open("reports") }
+            MenuRow(stringResource(R.string.books), stringResource(R.string.books_help)) { open("books") }
+            MenuRow(stringResource(R.string.gst_returns), stringResource(R.string.gst_returns_help)) { open("gst") }
+            MenuRow(stringResource(R.string.medicines), stringResource(R.string.medicines_help)) { open("medicines") }
             MenuRow(stringResource(R.string.held_bills)) { open("drafts") }
             Setting(stringResource(R.string.your_data)) {}
             if (!app.demo) MenuRow(stringResource(R.string.backup), stringResource(R.string.backup_help)) { open("backup") }

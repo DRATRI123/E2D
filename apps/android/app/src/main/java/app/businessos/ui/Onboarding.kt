@@ -28,11 +28,10 @@ import app.businessos.R
 import uniffi.bos_core.Business
 import uniffi.bos_core.Choice
 
-private val TYPES = listOf(
-    Choice("retail", "Shop", "दुकान"), Choice("clinic", "Clinic or medical store", "क्लिनिक या दवा की दुकान"),
-    Choice("wholesale", "Wholesale", "थोक"), Choice("service", "Service", "सेवा"),
-    Choice("manufacturing", "Manufacturing", "निर्माण"), Choice("other", "Other", "अन्य"),
-)
+private fun types(name: (Int) -> String) = listOf(
+    "retail" to R.string.type_shop, "pharmacy" to R.string.type_pharmacy, "ayurveda" to R.string.type_ayurveda, "clinic" to R.string.type_clinic,
+    "wholesale" to R.string.type_wholesale, "service" to R.string.type_service, "manufacturing" to R.string.type_maker, "other" to R.string.type_other,
+).map { (code, id) -> Choice(code, name(id), name(id)) }
 
 private fun registrations(name: (Int) -> String) = listOf(
     "unregistered" to R.string.reg_none, "regular" to R.string.reg_regular, "composition" to R.string.reg_composition,
@@ -54,8 +53,8 @@ fun LanguageChips() {
 private val EMPTY = Business("", "", "retail", "", "", "unregistered", "", null, "")
 
 private val BusinessSaver: Saver<Business, Any> = listSaver(
-    { listOf(it.name, it.nameAlt, it.businessType, it.address, it.phone, it.registration, it.gstin, it.stateCode, it.lut) },
-    { Business(it[0]!!, it[1]!!, it[2]!!, it[3]!!, it[4]!!, it[5]!!, it[6]!!, it[7], it[8]!!) },
+    { listOf(it.name, it.nameAlt, it.businessType, it.address, it.phone, it.registration, it.gstin, it.stateCode, it.lut, it.city, it.pin) },
+    { Business(it[0]!!, it[1]!!, it[2]!!, it[3]!!, it[4]!!, it[5]!!, it[6]!!, it[7], it[8]!!, it[9]!!, it[10]!!) },
 )
 
 @Composable
@@ -64,9 +63,11 @@ private fun BusinessFields(b: Business, full: Boolean, onChange: (Business) -> U
     Field(b.name, { onChange(b.copy(name = it)) }, stringResource(R.string.business_name))
     if (full) Field(b.nameAlt, { onChange(b.copy(nameAlt = it)) }, stringResource(R.string.second_name),
         help = stringResource(R.string.second_name_help))
-    PickField(stringResource(R.string.business_type), TYPES, b.businessType) { onChange(b.copy(businessType = it)) }
+    PickField(stringResource(R.string.business_type), types(context::getString), b.businessType) { onChange(b.copy(businessType = it)) }
     if (full) {
         Field(b.address, { onChange(b.copy(address = it)) }, stringResource(R.string.address_optional), lines = 4)
+        Field(b.city, { onChange(b.copy(city = it)) }, stringResource(R.string.city))
+        Field(b.pin, { onChange(b.copy(pin = it.filter(Char::isDigit).take(6))) }, stringResource(R.string.pin_code), type = KeyboardType.Number, help = stringResource(R.string.own_pin_help))
         Field(b.phone, { onChange(b.copy(phone = it)) }, stringResource(R.string.phone_optional), type = KeyboardType.Phone)
     }
     PickField(

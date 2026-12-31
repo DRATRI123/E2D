@@ -45,13 +45,13 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Business setup, "set up later" | Testing | Emulator, on-device test | |
 | Products, second name, barcode, MRP check, archive | Testing | Storage tests, emulator | |
 | Search by sound, English letters find Hindi names and the reverse | Testing | `domain` search tests | |
-| Stock: opening, sale, correction with reason, low stock | Testing | Scenarios 1, 5, 12 | One place of stock until R3 |
+| Stock: opening, sale, correction with reason, low stock | Testing | Scenarios 1, 5, 12 |  |
 | Customers with amount owed | Testing | Storage tests, emulator | |
 | Bill: item and bill discounts, free quantity, reason for the tax, sale below stock with a reason | Testing | Scenarios 1, 13, emulator |  |
 | Bill numbers for each device and financial year | Testing | Scenario 19 | |
 | Part payment and full payment | Testing | Scenario 2, emulator |  |
 | Cancel a bill | Testing | Scenario 5, `documents.rs` | Bills that have a credit note must have that cancelled first |
-| Double-entry journal for every action | Testing | 10,000 random actions, trial balance stays equal | No accounts screen until R3 |
+| Double-entry journal for every action | Testing | 10,000 random actions, trial balance stays equal | |
 | PDF bill in English, Hindi or both; view and share | Testing | `render` tests, looked at on the emulator | Letters other than English and Hindi print as "?" |
 | Home: sales, received, to receive, 7 days, low stock | Testing | Storage tests, emulator | |
 | English and Hindi app | Testing | Build stops if a text is missing | **Hindi needs a check by a Hindi speaker** |
@@ -66,23 +66,23 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Check my data | Testing | Finds 4 kinds of damaged totals in a test | Takes about 8 seconds with 100,000 bills on a computer, longer on a phone. See [benchmarks](benchmarks.md) |
 | Outbox and audit row for every action | Testing | Storage tests | Nothing is sent until R4 |
 
-## R3 so far (no screens yet)
+## R3 so far (screens are written, not yet tried on a phone)
 
 | Feature | Status | Test evidence | Known limits |
 |---|---|---|---|
-| Suppliers, order, goods receipt in parts, bill, return, payments | In development | `purchases.rs`: scenarios 7 and 13 | No screens yet |
+| Suppliers, order, goods receipt in parts, bill, return, payments | In development | `purchases.rs`: scenarios 7 and 13 | |
 | Reverse charge with own invoice | In development | `purchases.rs` | Only whole cancelling. **Accountant should check** |
-| Batches, expiry, first to expire first, serial numbers | In development | `store_room.rs`: scenario 15 | No screens yet |
-| Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | No screens yet |
-| Price lists, buy-and-get-free, coupons, credit limit, cash shift | In development | `selling.rs` | No screens yet |
-| Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | No screens yet |
+| Batches, expiry, first to expire first, serial numbers | In development | `store_room.rs`: scenario 15 | |
+| Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | |
+| Price lists, buy-and-get-free, coupons, credit limit, cash shift | In development | `selling.rs` | |
+| Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | |
 | GSTR-1 file, GSTR-3B working, GST on purchases, limits by date | In development | `gst.rs`: all taxes equal the ledger to the paisa | Not tried on the portal. **Accountant should check** |
 | E-invoice and e-way bill files, IRN, QR and e-way number on the bill | In development | `gst.rs` | Not tried on the portals. Try one bill first |
 | Pharmacy: composition, schedule, prescription, H1 register, substitutes, goods near expiry, licences on bills | In development | `medicine.rs` | **A pharmacist must confirm the rules** |
 | Ayurveda: classical or proprietary, book, ingredients, label points, risky words, loss by drying | In development | `medicine.rs` | **An adviser must confirm** |
 | Batch, expiry, maker, MRP, serial number on bills; packing list | In development | `render` tests, looked at | |
 | Warning for a GST credit note after 30 November | In development | `gst.rs`, `limits.rs` | |
-| 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | No screens yet |
+| 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | |
 
 ## Not in R2
 
