@@ -24,7 +24,9 @@ import uniffi.bos_core.CoreException
 import uniffi.bos_core.createDemo
 
 class App : Application() {
-    val state by lazy { AppState(this) }
+    /** Only device tests replace it, to begin with an empty app. */
+    var state = AppState(this)
+        internal set
 }
 
 /** A file being made in the background. It goes away when the file is ready. */

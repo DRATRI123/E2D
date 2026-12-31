@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import uniffi.bos_core.BillFilter
 import uniffi.bos_core.Core
@@ -29,6 +30,9 @@ import uniffi.bos_core.Paper
 
 /** Parts that need Android itself: drawing the PDF, printer pictures, files, and swapping the database. */
 class PaperAndBackupTest {
+    @get:Rule
+    val empty = EmptyApp()
+
     private val app: Context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
     private val state get() = (app as App).state
     private val sales = BillFilter(Group.BILLS, null, "", false)

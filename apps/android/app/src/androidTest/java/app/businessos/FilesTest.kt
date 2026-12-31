@@ -30,7 +30,10 @@ import uniffi.bos_core.Business
 
 /** Choosing files and folders. The file picker of the phone is replaced; everything behind it is real. */
 class FilesTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val empty = EmptyApp()
+
+    @get:Rule(order = 1)
     val ui = createAndroidComposeRule<MainActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

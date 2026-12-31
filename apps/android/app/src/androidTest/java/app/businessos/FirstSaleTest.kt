@@ -27,7 +27,10 @@ import uniffi.bos_core.Group
 /** SPEC scenario 1 through the real screens, with the real encrypted database. */
 @RunWith(AndroidJUnit4::class)
 class FirstSaleTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val empty = EmptyApp()
+
+    @get:Rule(order = 1)
     val ui = createAndroidComposeRule<MainActivity>()
 
     private val state get() = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App).state
