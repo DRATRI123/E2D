@@ -89,3 +89,19 @@ pub struct Event {
     pub reason: String,
     pub ops: Vec<Op>,
 }
+
+/// The best short name for a change: a bill number, a receipt number or a name.
+pub fn title_of(ops: &[Op]) -> String {
+    let first = |table: &str, column: &str| {
+        ops.iter()
+            .filter(|o| o.table == table)
+            .find_map(|o| o.text(column))
+            .map(String::from)
+    };
+    first("documents", "number")
+        .or_else(|| first("payments", "number"))
+        .or_else(|| first("parties", "name"))
+        .or_else(|| first("products", "name"))
+        .or_else(|| first("audit_logs", "entity_id").filter(|t| t.len() < 30))
+        .unwrap_or_default()
+}

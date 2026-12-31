@@ -3,15 +3,9 @@ use super::needs::SUPPLIER_DOCS;
 use super::{Access, Facts, Right, Scope};
 use crate::{Op, Row};
 use serde_json::{Value, json};
-use std::collections::{BTreeSet, HashMap};
 
 /// What this person's device gets of a change. None: nothing at all.
-pub fn visible(
-    op: &Op,
-    who: &Access,
-    facts: &Facts,
-    entries: &HashMap<String, bool>,
-) -> Option<Op> {
+pub fn visible(op: &Op, who: &Access, facts: &Facts) -> Option<Op> {
     use Right::*;
     let cost = who.has(SeeCost);
     let doc = |id: Option<&str>| -> bool {
@@ -31,6 +25,28 @@ pub fn visible(
             !p.supplier || who.has(Buy) || who.has(SeeBooks) || who.has(PaySupplier)
         })
     };
+    // An entry is shown without the right to the books when it belongs to a visible document or
+    // customer payment and no line shows what goods cost.
+    let entry = |id: Option<&str>| -> bool {
+        let Some(e) = id.and_then(|i| facts.entries.get(i)) else {
+            return false;
+        };
+        let source = Some(e.source_id.as_str());
+        let of_sale = if facts.documents.contains_key(&e.source_id) {
+            doc(source) && !facts.is_supplier_doc(&e.source_id)
+        } else {
+            facts
+                .payments
+                .get(&e.source_id)
+                .is_some_and(|p| !p.supplier)
+        };
+        let own = matches!(
+            e.source_type.as_str(),
+            "journal" | "journal_cancel" | "year_close"
+        );
+        !e.cost && of_sale && !own
+    };
+    let line = |id: Option<&str>| doc(id.and_then(|i| facts.items.get(i)).map(String::as_str));
     let mut out = op.clone();
     let mut hide = |columns: &[&str], zero: bool| {
         for side in [&mut out.old, &mut out.new] {
@@ -63,7 +79,8 @@ pub fn visible(
         }
         "document_charges" | "document_status" | "coupon_uses" | "transport_details"
         | "government_numbers" => doc(op.text("document_id")),
-        "document_links" | "item_batches" | "item_serials" | "receipt_faults" => true,
+        "item_batches" | "item_serials" | "receipt_faults" => line(op.text("item_id")),
+        "document_links" => line(op.text("to_item_id")),
         "prescriptions" => who.has(SeePrescriptions) && doc(op.text("document_id")),
         "health_access_log" => who.has(SeePrescriptions),
         "attachments" => {
@@ -109,17 +126,22 @@ pub fn visible(
         }
         // A part of the ledger is worth nothing alone, and all of it shows the profit. Without the
         // right to the books only entries of visible bills and customer payments are sent.
-        "journal_entries" | "journal_lines" => {
-            who.has(SeeBooks) || {
-                let id = op.text("entry_id").or(op.text("id")).unwrap_or_default();
-                entries.get(id).copied().unwrap_or(false)
-            }
-        }
+        "journal_entries" => who.has(SeeBooks) || entry(op.text("id")),
+        "journal_lines" => who.has(SeeBooks) || entry(op.text("entry_id")),
         "expenses" | "expense_status" => who.has(Expenses) || who.has(SeeBooks),
         "journal_vouchers" | "journal_voucher_status" | "financial_years" => who.has(SeeBooks),
         "bank_statement_lines" | "reconciliations" => who.has(Bank) || who.has(SeeBooks),
         "gst_returns" => who.has(Gst),
         "audit_logs" => who.has(SeeActivity),
+        // Questions are for the people who can answer them.
+        "attention" => who.has(Approve) || who.has(Books),
+        "approvals" => who.has(Approve) || op.text("asked_by") == Some(&who.user) || op.is_update(),
+        "users" => {
+            if !who.has(Staff) {
+                hide(&["phone"], false);
+            }
+            true
+        }
         _ => true,
     };
     if !keep {
@@ -146,66 +168,9 @@ fn parts_without_cost(text: &str) -> String {
     json!(parts).to_string()
 }
 
-/// The part of an event that a person may see. Rows whose parent is hidden go with it.
+/// The part of an event that a person may see.
 pub fn visible_ops(ops: &[Op], who: &Access, facts: &Facts) -> Vec<Op> {
-    // An entry is shown without the right to the books when it belongs to a visible document or
-    // customer payment and no line shows what goods cost.
-    let mut entries = HashMap::new();
-    if !who.has(Right::SeeBooks) {
-        for e in ops
-            .iter()
-            .filter(|o| o.table == "journal_entries" && o.is_insert())
-        {
-            let id = e.id();
-            let costs = ops.iter().any(|l| {
-                l.table == "journal_lines"
-                    && l.text("entry_id") == Some(id.as_str())
-                    && l.text("account_id")
-                        .is_some_and(|a| facts.cost_accounts.contains(a))
-            });
-            let source = e.text("source_id").unwrap_or_default();
-            let kind = e.text("source_type").unwrap_or_default();
-            let of_sale = facts.documents.get(source).is_some_and(|_| {
-                let status = Op {
-                    table: "document_status".into(),
-                    key: key("document_id", source),
-                    old: None,
-                    new: None,
-                };
-                visible(&status, who, facts, &HashMap::new()).is_some()
-                    && !facts.is_supplier_doc(source)
-            }) || facts.payments.get(source).is_some_and(|p| !p.supplier);
-            entries.insert(
-                id,
-                !costs && of_sale && !matches!(kind, "journal" | "journal_cancel" | "year_close"),
-            );
-        }
-    }
-    let mut out: Vec<Op> = vec![];
-    let mut gone: BTreeSet<String> = BTreeSet::new();
-    for op in ops {
-        let parent = match op.table.as_str() {
-            "item_batches" | "item_serials" | "receipt_faults" => op.text("item_id"),
-            "document_links" => op.text("to_item_id"),
-            _ => None,
-        };
-        let shown = if parent.is_some_and(|p| gone.contains(p)) {
-            None
-        } else {
-            visible(op, who, facts, &entries)
-        };
-        match shown {
-            Some(o) => out.push(o),
-            None => {
-                gone.insert(op.id());
-            }
-        }
-    }
-    out
-}
-
-fn key(column: &str, value: &str) -> Row {
-    let mut r = Row::new();
-    r.insert(column.into(), json!(value));
-    r
+    ops.iter()
+        .filter_map(|op| visible(op, who, facts))
+        .collect()
 }

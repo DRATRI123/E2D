@@ -1,4 +1,4 @@
-//! App-lock PIN: Argon2id hash and waiting time after wrong tries. Keys of backup files.
+//! App-lock PIN and passwords: Argon2id hash and waiting time after wrong tries. Keys of backup files.
 pub mod backup;
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
@@ -35,6 +35,16 @@ pub fn verify_pin(pin: &str, stored: &str) -> bool {
     PasswordHash::new(stored).is_ok_and(|h| argon().verify_password(pin.as_bytes(), &h).is_ok())
 }
 
+/// Password of a person on the server.
+pub fn hash_password(password: &str, salt: [u8; 16]) -> Result<String, PinError> {
+    let hash = argon().hash_password_with_salt(password.as_bytes(), &salt);
+    Ok(hash.map_err(|_| PinError::Hash)?.to_string())
+}
+
+pub fn password_fits(password: &str, stored: &str) -> bool {
+    verify_pin(password, stored)
+}
+
 /// Seconds to wait after this many wrong tries in a row: 5 free tries, then 30 s doubling to 1 h.
 pub fn wait_seconds(failed: i64) -> i64 {
     match failed {
@@ -55,6 +65,8 @@ mod tests {
         assert!(verify_pin("4821", &h));
         assert!(!verify_pin("4822", &h));
         assert!(!verify_pin("4821", "broken"));
+        let p = hash_password("a long password", [1; 16]).unwrap();
+        assert!(password_fits("a long password", &p) && !password_fits("a long passwore", &p));
         assert_eq!(hash_pin("12", &[7; 16]), Err(PinError::BadPin));
         assert_eq!(hash_pin("12a4", &[7; 16]), Err(PinError::BadPin));
         assert_eq!(

@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+pub mod compare;
 pub mod world;
 #[allow(unused_imports)]
 pub use bos_documents::Side;

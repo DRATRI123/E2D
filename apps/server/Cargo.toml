@@ -1,0 +1,10 @@
+[package]
+name = "bos-server"
+description = "Server of BusinessOS: sign-in, sync of all devices, pictures and backups"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bos-storage-pg.workspace = true

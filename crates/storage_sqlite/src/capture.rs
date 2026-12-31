@@ -2,11 +2,11 @@
 //! case can forget a row. The rows become one event for the server and show which rights are needed.
 use crate::db::Action;
 use crate::{Error, Result};
-use bos_sync::access::{COST_CODES, DocumentFact, Facts, Need, PaymentFact, needs};
+use bos_sync::access::{COST_CODES, DocumentFact, Facts, Need, PaymentFact, covered, needs};
 use bos_sync::tables::{TABLES, Table, order, table};
 use bos_sync::{Event, Op, Row, SCHEMA};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Columns of a table that travel, in the order of the table.
 pub(crate) fn columns(conn: &Connection, t: &Table) -> Result<Vec<String>> {
@@ -248,16 +248,4 @@ impl Action<'_> {
             needs: missing.to_vec(),
         })
     }
-}
-
-/// Whether the approved list, as saved in an approval, allows everything that is missing.
-pub(crate) fn covered(missing: &[Need], approved: &Value) -> bool {
-    let list = approved.as_array().map(Vec::as_slice).unwrap_or_default();
-    missing.iter().all(|n| {
-        list.iter().any(|a| {
-            a["right"] == json!(n.right)
-                && a["what"] == n.what
-                && a["amount"].as_i64().unwrap_or(0) >= n.amount
-        })
-    })
 }

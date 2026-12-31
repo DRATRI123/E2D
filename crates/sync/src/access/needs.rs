@@ -2,6 +2,7 @@
 use super::Right;
 use crate::Op;
 use serde::Serialize;
+use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 
 /// One right that an action needs, and for what. An approval names the same things.
@@ -21,6 +22,17 @@ pub struct Facts {
     pub payments: HashMap<String, PaymentFact>,
     /// Ledger accounts that show the cost of goods.
     pub cost_accounts: BTreeSet<String>,
+    /// Document of a line, for rows that hang on the line.
+    pub items: HashMap<String, String>,
+    pub entries: HashMap<String, EntryFact>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EntryFact {
+    pub source_type: String,
+    pub source_id: String,
+    /// One of its lines shows what goods cost.
+    pub cost: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -94,6 +106,17 @@ impl Facts {
                     if let Some(d) = self.documents.get_mut(&text("document_id")) {
                         d.health = true;
                     }
+                }
+                "document_items" => {
+                    self.items.insert(text("id"), text("document_id"));
+                }
+                "journal_entries" => {
+                    let e = self.entries.entry(text("id")).or_default();
+                    e.source_type = text("source_type");
+                    e.source_id = text("source_id");
+                }
+                "journal_lines" if self.cost_accounts.contains(&text("account_id")) => {
+                    self.entries.entry(text("entry_id")).or_default().cost = true;
                 }
                 "payments" => {
                     self.payments.insert(
@@ -427,4 +450,16 @@ pub fn needs(ops: &[Op], facts: &Facts) -> Vec<Need> {
         }
     }
     out
+}
+
+/// Whether the approved list, as saved in an approval, allows everything that is missing.
+pub fn covered(missing: &[Need], approved: &Value) -> bool {
+    let list = approved.as_array().map(Vec::as_slice).unwrap_or_default();
+    missing.iter().all(|n| {
+        list.iter().any(|a| {
+            a["right"] == json!(n.right)
+                && a["what"] == n.what
+                && a["amount"].as_i64().unwrap_or(0) >= n.amount
+        })
+    })
 }

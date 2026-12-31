@@ -3,7 +3,6 @@ use bos_domain::{Date, new_id};
 use bos_sync::access::Access;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params, types::ValueRef};
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -140,25 +139,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 pub(crate) fn make_id(env: &dyn Env) -> String {
     new_id(env.now_ms(), env.random()[..10].try_into().unwrap())
-}
-
-/// An id that is the same on every device for the same thing, such as a batch number of a product.
-/// Two devices without internet that enter it both then mean one record.
-pub(crate) fn fixed_id(parts: &[&str]) -> String {
-    let mut b: [u8; 16] = Sha256::digest(parts.join("\u{1f}"))[..16]
-        .try_into()
-        .unwrap();
-    b[6] = (b[6] & 0x0F) | 0x80; // version 8: made from own data
-    b[8] = (b[8] & 0x3F) | 0x80;
-    let h = hex(&b);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &h[..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..]
-    )
 }
 
 /// An open transaction with everything needed to write records.

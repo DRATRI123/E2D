@@ -5,7 +5,8 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use sha2::{Digest, Sha256};
 
-const MAGIC: &[u8; 11] = b"BOSBACKUP1\n";
+/// The first bytes of every backup file.
+pub const MAGIC: &[u8; 11] = b"BOSBACKUP1\n";
 /// Argon2id with 64 MiB and 3 passes: a copied file can be attacked for years, so this is
 /// stronger than for the PIN.
 const MEMORY_KIB: u32 = 65_536;

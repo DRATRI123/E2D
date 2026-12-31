@@ -1,9 +1,10 @@
 use crate::capture::is_linked;
-use crate::db::{Action, Change, Context, fixed_id, rows_json};
+use crate::db::{Action, Change, Context, rows_json};
 use crate::{Error, Result, Store};
 use bos_compliance_in::{Registration, TAX_DATA, check_gstin, state};
 use bos_ledger::{BOOK_HEADS, CHART, EXPENSE_HEADS};
 use bos_sync::access::Access;
+use bos_sync::fixed_id;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 

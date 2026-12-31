@@ -2,12 +2,13 @@
 //! summaries (stock, batches, cost layers) equal to it.
 use crate::billing::Part;
 use crate::catalog::ProductRow;
-use crate::db::{Action, fixed_id};
+use crate::db::Action;
 use crate::journal::Source;
 use crate::{Error, Result};
 use bos_domain::{Date, Paise, Price, Qty, format, proportion};
 use bos_inventory::{Balance, Receipt};
 use bos_ledger::{Account, stock_change};
+use bos_sync::fixed_id;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 

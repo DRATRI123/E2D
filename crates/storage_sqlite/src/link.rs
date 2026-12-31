@@ -2,7 +2,7 @@
 //! the first copy in both directions. The network itself is in the client crate.
 use crate::apply::Mode;
 use crate::capture::{self, columns, sql_value, where_key};
-use crate::db::{Context, open_file};
+use crate::db::{Change, Context, open_file};
 use crate::setup::{load_context, put_setting};
 use crate::{Error, Result, Store};
 use bos_sync::access::Access;
@@ -333,6 +333,14 @@ impl Store {
         Ok(out)
     }
 
+    /// Changes that wait for the owner. Asked again now and then, to learn the answer.
+    pub fn held(&self) -> Result<Vec<Event>> {
+        let sql = "SELECT body_json FROM sync_outbox WHERE state='refused' AND reason='held' ORDER BY seq LIMIT 100";
+        let mut st = self.conn.prepare(sql)?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+
     /// Notes what the server said about each event.
     pub fn acknowledge(&mut self, acks: &[Ack]) -> Result<()> {
         for a in acks {
@@ -368,7 +376,7 @@ impl Store {
             .map(|(body, reason, detail)| {
                 let e: Event = serde_json::from_str(&body)?;
                 Ok(RefusedRow {
-                    title: title_of(&e.ops),
+                    title: bos_sync::title_of(&e.ops),
                     depending: self.depending(&e.id)?.len() as i64 - 1,
                     event_id: e.id,
                     kind: e.kind,
@@ -426,14 +434,31 @@ impl Store {
         Ok(out)
     }
 
-    /// Takes a refused change back on this device, as if it had never been made. Its entry in the
-    /// outbox stays as a record.
+    /// Takes a refused change back on this device, as if it had never been made. The change log of
+    /// the business says so.
     pub fn take_back(&mut self, event: &str) -> Result<()> {
         for id in self.depending(event)?.into_iter().rev() {
+            let sql = "SELECT json_extract(body_json,'$.kind'),json_extract(body_json,'$.entity_id'),reason
+                       FROM sync_outbox WHERE event_id=?1";
+            let (kind, entity, reason): (String, String, String) =
+                self.conn
+                    .query_row(sql, [&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             self.apply_with(Mode::Undo(id))?;
+            self.action(|a| {
+                let why = format!("{kind}: {reason}");
+                a.record(
+                    "change.taken_back",
+                    &entity,
+                    Change {
+                        reason: &why,
+                        ..Default::default()
+                    },
+                )
+            })?;
         }
         self.ctx = load_context(&self.conn)?;
-        Ok(())
+        // A change of another device may have waited for this.
+        self.retry_received()
     }
 
     // ------------------------------------------------------------ receiving changes
@@ -443,7 +468,7 @@ impl Store {
         put(&self.conn, "clock_off", self.env.now_ms() - h.now_ms)?;
         put(&self.conn, "head", h.head)?;
         let known = text(&self.conn, "epoch")?.unwrap_or_default();
-        if known != h.epoch {
+        if known != h.epoch || number(&self.conn, "cursor")? > h.head {
             // The server was restored from a backup and lost its newest changes. This device sends
             // its own once more; the server knows by their ids which ones it still has.
             let tx = self.conn.transaction()?;
@@ -598,22 +623,6 @@ fn place_of(copy: &Connection, t: &Table, row: &Row) -> Result<String> {
         |r| r.get(0),
     )?;
     Ok(json!([at]).to_string())
-}
-
-/// The best short name for a change: a bill number, a receipt number or a name.
-fn title_of(ops: &[Op]) -> String {
-    let first = |table: &str, column: &str| {
-        ops.iter()
-            .filter(|o| o.table == table)
-            .find_map(|o| o.text(column))
-            .map(String::from)
-    };
-    first("documents", "number")
-        .or_else(|| first("payments", "number"))
-        .or_else(|| first("parties", "name"))
-        .or_else(|| first("products", "name"))
-        .or_else(|| first("audit_logs", "entity_id").filter(|t| t.len() < 30))
-        .unwrap_or_default()
 }
 
 /// Remembers the server's value of a column that has an unsent change here.

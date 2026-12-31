@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "xtask"]
+members = ["apps/server", "crates/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,6 +19,7 @@ bos-storage-sqlite = { path = "crates/storage_sqlite" }
 bos-reports = { path = "crates/reports" }
 bos-render = { path = "crates/render" }
 bos-sync = { path = "crates/sync" }
+bos-storage-pg = { path = "crates/storage_pg" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 thiserror = "2.0.27"
@@ -35,6 +36,12 @@ csv = "1.4.0"
 krilla = { version = "0.8.2", default-features = false }
 rustybuzz = "0.20.1"
 qrcodegen = "1.8.0"
+# Server
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tokio-postgres = { version = "0.7.19", features = ["with-serde_json-1"] }
+deadpool-postgres = "0.15.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip", "decompression-gzip", "limit", "timeout"] }
 
 [profile.release]
 opt-level = "z"

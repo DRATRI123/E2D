@@ -60,6 +60,22 @@ impl World {
         }
     }
 
+    /// The same shop on another device.
+    pub fn beside(&self, x: Shop, seed: u64) -> Self {
+        Self {
+            x,
+            seed,
+            products: self.products.clone(),
+            customers: self.customers.clone(),
+            suppliers: self.suppliers.clone(),
+            rooms: self.rooms.clone(),
+            papers: self.papers.clone(),
+            moneys: self.moneys.clone(),
+            vouchers: self.vouchers.clone(),
+            serial: self.serial + seed as i64 * 100_000,
+        }
+    }
+
     /// Forgets the papers of a step that was taken back.
     pub fn forget(&mut self, known: (usize, usize, usize)) {
         self.papers.truncate(known.0);

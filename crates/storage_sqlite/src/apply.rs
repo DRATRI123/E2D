@@ -82,16 +82,18 @@ impl Action<'_> {
         // The guards stay on for ordinary changes. A change of a day that was locked here later,
         // or money on a bill that is cancelled by now, was accepted before by the server.
         self.tx.execute_batch("SAVEPOINT change")?;
-        if self.write(&r.event).is_err() {
+        if self.write(&r.event, r.seq).is_err() {
             self.tx.execute_batch("ROLLBACK TO change")?;
-            without_guards(&self.tx, || self.write(&r.event))?;
+            without_guards(&self.tx, || self.write(&r.event, r.seq))?;
         }
         self.tx.execute_batch("RELEASE change")?;
         put(&self.tx, "cursor", r.seq)
     }
 
-    fn write(&self, e: &Event) -> Result<()> {
+    fn write(&self, e: &Event, seq: i64) -> Result<()> {
+        // Own changes that the server took under a later number are still ahead of this one.
         let waiting = self.waiting_columns(&e.id, "1")?;
+        self.came_back(e, seq, &waiting)?;
         let mut touched = Touched::default();
         let mut entries = vec![];
         let mut ops: Vec<&Op> = e.ops.iter().collect();
@@ -125,6 +127,42 @@ impl Action<'_> {
                 .execute([id])?;
         }
         self.bring_up_to_date(&touched)
+    }
+
+    /// An own change came back: the server has it. What the server had before it no longer matters.
+    fn came_back(&self, e: &Event, seq: i64, waiting: &Columns) -> Result<()> {
+        let own: Option<String> = self
+            .tx
+            .prepare_cached("SELECT body_json FROM sync_outbox WHERE event_id=?1")?
+            .query_row([&e.id], |r| r.get(0))
+            .optional()?;
+        let Some(body) = own else { return Ok(()) };
+        let sent: Event = serde_json::from_str(&body)?;
+        for op in sent.ops.iter().filter(|o| o.is_update()) {
+            let row = (op.table.clone(), op.id());
+            for c in op.new.iter().flat_map(|n| n.keys()) {
+                if !waiting.get(&row).is_some_and(|w| w.contains(c)) {
+                    self.tx
+                        .prepare_cached(
+                            "DELETE FROM sync_shadow WHERE tbl=?1 AND row_key=?2 AND col=?3",
+                        )?
+                        .execute([&row.0, &row.1, c])?;
+                }
+            }
+        }
+        // The owner may have accepted it later. What was built on it can go now, too.
+        let held = self.tx.execute(
+            "UPDATE sync_outbox SET state='sent',server_seq=?2,reason='',detail='' WHERE event_id=?1 AND state<>'sent'",
+            params![e.id, seq],
+        )?;
+        if held > 0 {
+            self.tx.execute(
+                "UPDATE sync_outbox SET state='waiting',reason='' WHERE state='refused' AND reason='missing'
+                 AND seq>(SELECT seq FROM sync_outbox WHERE event_id=?1)",
+                [&e.id],
+            )?;
+        }
+        Ok(())
     }
 
     fn exists(&self, t: &Table, key: &Row) -> Result<bool> {
@@ -245,7 +283,8 @@ impl Action<'_> {
     fn waiting_columns(&self, event: &str, which: &str) -> Result<Columns> {
         let mut out = Columns::new();
         let mut st = self.tx.prepare_cached(&format!(
-            "SELECT body_json FROM sync_outbox WHERE state IN ('waiting','refused') AND event_id<>?1 AND {which}"
+            "SELECT body_json FROM sync_outbox WHERE event_id<>?1 AND {which} AND (state IN ('waiting','refused')
+               OR (state='sent' AND server_seq>(SELECT coalesce(max(cast(value AS INTEGER)),0) FROM sync_state WHERE key='cursor')))"
         ))?;
         let mut rows = st.query([event])?;
         while let Some(r) = rows.next()? {
@@ -628,8 +667,7 @@ impl Action<'_> {
             for op in e.ops.iter().rev() {
                 let Some(t) = table(&op.table) else { continue };
                 if op.is_insert() {
-                    // The change log keeps what happened, also when it was taken back.
-                    if t.name != "audit_logs" && !SHARED.contains(&t.name) {
+                    if !SHARED.contains(&t.name) {
                         self.add_up(op, -1)?;
                         self.delete(t, &op.key)?;
                     }

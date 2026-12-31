@@ -350,7 +350,7 @@ impl Store {
                         "INSERT INTO bank_statement_lines VALUES (?1,?2,?3,?4,?5,?6)",
                     )?
                     .execute(params![
-                        crate::db::fixed_id(&["bank_line", account, print]),
+                        bos_sync::fixed_id(&["bank_line", account, print]),
                         account,
                         date.to_string(),
                         details,

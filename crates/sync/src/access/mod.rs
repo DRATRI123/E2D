@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub use needs::{COST_CODES, DocumentFact, Facts, Need, PaymentFact, needs};
+pub use needs::{COST_CODES, DocumentFact, EntryFact, Facts, Need, PaymentFact, covered, needs};
 pub use visible::{visible, visible_ops};
 
 macro_rules! rights {
@@ -190,6 +190,8 @@ pub struct Access {
     pub rights: BTreeSet<Right>,
     pub limits: Limits,
     pub scope: Scope,
+    /// The person, to show own questions. Empty when it does not matter.
+    pub user: String,
 }
 
 impl Access {
@@ -199,6 +201,7 @@ impl Access {
             rights: Right::ALL.iter().copied().collect(),
             limits: Limits::default(),
             scope: Scope::All,
+            user: String::new(),
         }
     }
 
@@ -233,6 +236,7 @@ impl Access {
             rights,
             limits,
             scope,
+            user: String::new(),
         }
     }
 
@@ -260,11 +264,19 @@ impl Access {
             let codes: Vec<String> =
                 serde_json::from_str(&parse("rights_json")).unwrap_or_default();
             let limits = serde_json::from_str(&parse("limits_json")).unwrap_or_default();
-            return Self::with(codes.iter().filter_map(|c| Right::parse(c)), limits, scope);
+            let rights = codes.iter().filter_map(|c| Right::parse(c));
+            return Self {
+                user: text("id"),
+                ..Self::with(rights, limits, scope)
+            };
         }
-        match Role::parse(&text("role")) {
+        let all = match Role::parse(&text("role")) {
             Some(r) => Self::of(r, scope),
             None => Self::with([], Limits::default(), scope),
+        };
+        Self {
+            user: text("id"),
+            ..all
         }
     }
 
@@ -286,6 +298,7 @@ impl Access {
             Bank,
             Approve,
             PaySupplier,
+            Staff,
         ];
         let flags: String = seen
             .iter()
