@@ -15,6 +15,7 @@ ALTER TABLE documents ADD COLUMN source_document_id TEXT REFERENCES documents(id
 -- Bank, UPI ID, logo and earlier dues as they were on that day, so an old bill always prints the same.
 ALTER TABLE documents ADD COLUMN print_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(print_json));
 CREATE INDEX documents_by_type ON documents (org_id, doc_type, id);
+CREATE INDEX documents_by_due_date ON documents (org_id, due_date) WHERE due_date IS NOT NULL;
 CREATE INDEX documents_by_source ON documents (source_document_id) WHERE source_document_id IS NOT NULL;
 
 -- An order or challan can be closed when the rest will not be delivered or billed.

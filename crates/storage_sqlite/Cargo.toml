@@ -11,6 +11,7 @@ bos-compliance-in.workspace = true
 bos-ledger.workspace = true
 bos-inventory.workspace = true
 bos-documents.workspace = true
+bos-reports.workspace = true
 bos-security.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

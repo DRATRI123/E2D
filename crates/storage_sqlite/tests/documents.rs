@@ -840,4 +840,157 @@ fn random_documents_keep_the_books_right() {
     }
     assert!(done > 3_500, "{done} done, refused: {refused:?}");
     x.assert_sound();
+    reports_agree(&x, &parties);
+}
+
+/// Sum of a column, found by its title.
+fn sum(r: &bos_reports::Report, column: &str) -> i64 {
+    let i = r.columns.iter().position(|c| c.key == column).unwrap();
+    let value = |c: &bos_reports::Cell| match c {
+        bos_reports::Cell::Money(v) | bos_reports::Cell::Count(v) => *v,
+        _ => 0,
+    };
+    let sum = r.rows.iter().map(|r| value(&r.cells[i])).sum();
+    if !r.totals.is_empty() {
+        assert_eq!(value(&r.totals[i]), sum, "{} {column}", r.key);
+    }
+    sum
+}
+
+/// Every report is another view of the same ledger.
+fn reports_agree(x: &Shop, parties: &[String]) {
+    let today = x.s.today();
+    let get = |key: &str| x.s.report(key, today.add_days(-30), today, true).unwrap();
+    let raw = x.raw();
+    let ledger = |codes: &[&str]| -codes.iter().map(|c| account(&raw, c)).sum::<i64>();
+    for (key, _) in report_list() {
+        assert!(
+            !get(key).rows.is_empty() || key == "expenses" || key == "low-stock",
+            "{key} is empty"
+        );
+    }
+    let register = get("sales-register");
+    let income = ["4000", "4010", "4020"];
+    assert_eq!(sum(&register, "taxable"), ledger(&income));
+    assert_eq!(sum(&register, "cgst"), ledger(&["2100"]));
+    assert_eq!(sum(&register, "igst"), ledger(&["2120"]));
+    let days = get("day-summary");
+    assert_eq!(
+        sum(&days, "sales") - sum(&days, "returns"),
+        sum(&register, "total")
+    );
+    assert_eq!(sum(&days, "cash-change"), -ledger(&["1000"]));
+    assert_eq!(sum(&get("month-summary"), "sales"), sum(&days, "sales"));
+    let bills = get("profit-by-bill");
+    assert_eq!(sum(&bills, "taxable"), ledger(&income));
+    let customers = get("sales-by-customer");
+    assert_eq!(sum(&customers, "total"), sum(&register, "total"));
+    let rates = get("gst-rates");
+    assert_eq!(sum(&rates, "taxable"), ledger(&income));
+    assert_eq!(sum(&rates, "tax"), ledger(&["2100", "2110", "2120"]));
+    let products = get("sales-by-product");
+    assert_eq!(sum(&products, "taxable"), sum(&get("hsn"), "taxable"));
+    assert_eq!(sum(&products, "cost"), sum(&bills, "cost"));
+    assert_eq!(sum(&get("stock"), "stock-value"), -ledger(&["1200"]));
+    let dues = get("dues");
+    assert_eq!(
+        (sum(&dues, "due"), sum(&dues, "advance")),
+        (-ledger(&["1100"]), ledger(&["2000"]))
+    );
+    let money = get("payments");
+    assert_eq!(
+        sum(&money, "amount"),
+        -ledger(&["1000", "1010", "1020", "1030", "1040"])
+    );
+    let month = x.s.month().unwrap();
+    let net = sum(&get("profit-loss"), "amount");
+    assert_eq!(month.net_profit, net);
+    let home = x.s.home().unwrap();
+    assert_eq!(
+        (home.receivable, home.advances),
+        (sum(&dues, "due"), sum(&dues, "advance"))
+    );
+    assert_eq!(home.sales_today, sum(&register, "total"));
+    for p in parties {
+        let r = x.s.statement(p, today, today).unwrap();
+        let m = x.s.party_money(p).unwrap();
+        let closing = r.totals.last().unwrap();
+        assert_eq!(
+            *closing,
+            bos_reports::Cell::Money(m.due_paise - m.advance_paise)
+        );
+    }
+    let all = x.s.export_tables().unwrap();
+    let ledger = all.iter().find(|r| r.key == "ledger").unwrap();
+    assert_eq!(sum(ledger, "debit"), sum(ledger, "credit"));
+    bos_reports::to_xlsx(&all, &|k| k.to_string()).unwrap();
+}
+
+#[test]
+fn statement_and_periods() {
+    let mut x = shop("regular");
+    let p = x.product("Neem", 100, 60, 50, "GST5");
+    let c = x.party("Ramesh", None);
+    let day = 86_400_000;
+    for (ago, qty) in [(40, 1), (20, 2), (0, 3)] {
+        x.set_time(NOON - ago * day);
+        let b = x.bill(Some(&c), &[(&p, qty, 100)]);
+        x.s.finalize_bill(&b).unwrap();
+    }
+    x.s.receive_payment(&ReceiptInput {
+        payment: pay(&x.s, "cash", 20_000),
+        party_id: c.clone(),
+        oldest_first: true,
+        ..Default::default()
+    })
+    .unwrap();
+    let today = x.s.today();
+    let r = x.s.statement(&c, today.add_days(-25), today).unwrap();
+    let text: Vec<String> = r
+        .rows
+        .iter()
+        .chain([&bos_reports::Row {
+            cells: r.totals.clone(),
+            id: None,
+        }])
+        .map(|r| {
+            r.cells
+                .iter()
+                .map(|c| c.show(&|k| k.into()))
+                .collect::<Vec<_>>()
+                .join("|")
+        })
+        .collect();
+    assert_eq!(
+        text,
+        [
+            "05-12-2026||opening-balance||||105.00",
+            "10-12-2026|A1/26-27/00002|tax-invoice||210.00||315.00",
+            "30-12-2026|A1/26-27/00003|tax-invoice||315.00||630.00",
+            "30-12-2026|A1R/26-27/00001|receipt-voucher|||200.00|430.00",
+            "closing-balance||||525.00|200.00|430.00",
+        ]
+    );
+    // The first bill is 40 days old, but the payment covered it.
+    let dues = x.s.report("dues", today, today, false).unwrap();
+    assert_eq!(
+        (sum(&dues, "days-0-30"), sum(&dues, "days-31-60")),
+        (43_000, 0)
+    );
+    let r =
+        x.s.report("sales-register", today.add_days(-19), today, true)
+            .unwrap();
+    assert_eq!(
+        (sum(&r, "total"), &r.previous[9]),
+        (31_500, &bos_reports::Cell::Money(21_000))
+    );
+    assert_eq!(
+        code(x.s.report("sales-register", today, today.add_days(-1), false)),
+        "invalid"
+    );
+    let m = x.s.month().unwrap();
+    assert_eq!(
+        (m.sales, m.gross_profit, m.received),
+        (52_500, 50_000 - 30_000, 20_000)
+    );
 }

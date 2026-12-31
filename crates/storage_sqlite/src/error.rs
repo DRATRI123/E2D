@@ -86,6 +86,8 @@ pub enum Error {
     Db(#[from] rusqlite::Error),
     #[error("file: {0}")]
     Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Date(#[from] bos_domain::BadDate),
     #[error("data: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -155,9 +157,12 @@ impl Error {
             {
                 ("storage_full_or_blocked", none())
             }
-            Self::Number(_) | Self::Pin(_) | Self::Unbalanced(_) | Self::Db(_) | Self::Json(_) => {
-                ("internal", self.to_string())
-            }
+            Self::Date(_)
+            | Self::Number(_)
+            | Self::Pin(_)
+            | Self::Unbalanced(_)
+            | Self::Db(_)
+            | Self::Json(_) => ("internal", self.to_string()),
         }
     }
 }

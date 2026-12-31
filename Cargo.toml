@@ -16,6 +16,7 @@ bos-inventory = { path = "crates/inventory" }
 bos-documents = { path = "crates/documents" }
 bos-security = { path = "crates/security" }
 bos-storage-sqlite = { path = "crates/storage_sqlite" }
+bos-reports = { path = "crates/reports" }
 bos-render = { path = "crates/render" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
@@ -27,6 +28,7 @@ uniffi = "0.33.0"
 getrandom = "0.4"
 sha2 = "0.11.3"
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+rust_xlsxwriter = "0.107.0"
 krilla = { version = "0.8.2", default-features = false }
 rustybuzz = "0.20.1"
 

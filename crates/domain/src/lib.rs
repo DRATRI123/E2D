@@ -10,6 +10,6 @@ pub mod search;
 pub mod words;
 
 pub use calc::*;
-pub use date::Date;
+pub use date::{BadDate, Date};
 pub use id::new_id;
 pub use money::*;
