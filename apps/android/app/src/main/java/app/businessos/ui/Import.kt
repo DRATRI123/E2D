@@ -36,6 +36,7 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val action = rememberAction()
     var kind by remember { mutableStateOf(ImportKind.PRODUCTS) }
+    // Never closed by hand: an import may still be reading it when the screen goes away.
     var table by remember { mutableStateOf<ImportTable?>(null) }
     var fileName by remember { mutableStateOf("") }
     var columns by remember { mutableStateOf<List<UInt?>>(emptyList()) }
@@ -44,7 +45,6 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
     var result by remember { mutableStateOf<ImportOutcome?>(null) }
     var saved by remember { mutableStateOf(false) }
     val past by rememberLoad { read { taxCategories() to imports() } }
-    DisposableEffect(table) { onDispose { table?.close() } }
 
     fun use(t: ImportTable?, k: ImportKind) {
         columns = t?.guess(k).orEmpty()
@@ -71,7 +71,7 @@ fun ImportScreen(onBack: () -> Unit, open: (String) -> Unit) {
             listOf(ImportKind.PRODUCTS.name to stringResource(R.string.tab_products), ImportKind.PARTIES.name to stringResource(R.string.tab_parties)),
             kind.name,
         ) { use(table, ImportKind.valueOf(it)) }
-        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { pick.launch(arrayOf("*/*")) }
+        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { action.run { pick.launch(arrayOf("*/*")) } }
         ErrorBox(action.error)
         if (action.busy) Waiting()
         val t = table

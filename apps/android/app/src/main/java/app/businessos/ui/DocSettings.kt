@@ -159,7 +159,9 @@ private fun PictureField(key: String, name: String, onKey: (String) -> Unit) {
     }
     ErrorBox(action.error)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SecondButton(stringResource(R.string.choose_picture), enabled = !action.busy) { pick.launch(PickVisualMediaRequest(ImageOnly)) }
+        SecondButton(stringResource(R.string.choose_picture), enabled = !action.busy) {
+            action.run { pick.launch(PickVisualMediaRequest(ImageOnly)) }
+        }
         if (key.isNotEmpty()) TextButton({ onKey("") }) { Text(stringResource(R.string.remove)) }
     }
 }

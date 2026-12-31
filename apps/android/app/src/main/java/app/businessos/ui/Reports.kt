@@ -246,7 +246,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                     MenuRow(stringResource(R.string.save_on_phone)) {
                         chosen = f
                         asking = null
-                        save.launch(f.name)
+                        action.run { save.launch(f.name) }
                     }
                     MenuRow(stringResource(R.string.delete_file)) {
                         asking = null

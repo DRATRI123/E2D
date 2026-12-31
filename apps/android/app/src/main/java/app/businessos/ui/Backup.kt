@@ -89,7 +89,7 @@ fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     Section(stringResource(R.string.daily_backup))
                     Text(stringResource(if (where.isEmpty()) R.string.no_folder else R.string.folder_set, folderName(where)))
                     Muted(stringResource(R.string.folder_help))
-                    SecondButton(stringResource(R.string.choose_folder), enabled = !action.busy) { folder.launch(null) }
+                    SecondButton(stringResource(R.string.choose_folder), enabled = !action.busy) { action.run { folder.launch(null) } }
                     if (where.isNotEmpty()) TextButton({ action.run { app.write { setSetting("backup_folder", "") } } }) {
                         Text(stringResource(R.string.stop_daily))
                     }
@@ -167,7 +167,7 @@ fun RestoreScreen(onBack: () -> Unit, onDone: () -> Unit) {
     ClearErrorOn(action, secret)
     FormScreen(stringResource(R.string.restore), onBack) {
         Text(stringResource(R.string.restore_steps))
-        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { pick.launch(arrayOf("*/*")) }
+        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { action.run { pick.launch(arrayOf("*/*")) } }
         val found = info
         if (file.isNotEmpty() && found == null) {
             Secret(secret, { secret = it }, stringResource(R.string.password_or_key))

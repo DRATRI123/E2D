@@ -545,6 +545,7 @@
     <string name="written_down">मैंने इसे लिख लिया है</string>
     <string name="your_data">आपका डेटा</string>
     <string name="reserved">ऑर्डर में: %1$s</string>
+    <string name="err_no_picker">इस फ़ोन में फ़ाइल चुनने वाला ऐप नहीं है।</string>
     <plurals name="bills">
         <item quantity="one">%d बिल</item>
         <item quantity="other">%d बिल</item>

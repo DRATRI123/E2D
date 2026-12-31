@@ -1,5 +1,6 @@
 package app.businessos.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -118,6 +119,7 @@ fun <T> rememberPaged(vararg keys: Any?, load: suspend AppState.(T?) -> List<T>)
 /** Turns an error code of the core into a sentence that says what to do. */
 fun errorText(context: Context, e: Throwable): String {
     if (e is java.io.IOException) return context.getString(R.string.err_file, e.message.orEmpty())
+    if (e is ActivityNotFoundException) return context.getString(R.string.err_no_picker)
     if (e is SecurityException) return context.getString(R.string.err_no_access)
     if (e !is CoreException.Failed) return context.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
     @StringRes val id = when (e.code) {

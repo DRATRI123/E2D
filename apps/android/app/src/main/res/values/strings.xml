@@ -546,6 +546,7 @@
     <string name="written_down">I have written it down</string>
     <string name="your_data">Your data</string>
     <string name="reserved">Ordered: %1$s</string>
+    <string name="err_no_picker">This phone has no app for choosing files.</string>
     <plurals name="bills">
         <item quantity="one">%d bill</item>
         <item quantity="other">%d bills</item>
