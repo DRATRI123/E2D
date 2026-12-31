@@ -58,6 +58,8 @@ pub enum Error {
     OtherBranch,
     #[error("the picture is too large")]
     PictureTooLarge,
+    #[error("already in the list: {0}")]
+    AlreadyExists(String),
     #[error("the data is in use; try again")]
     Busy,
     #[error("choose a longer backup password")]
@@ -125,6 +127,7 @@ impl Error {
             Self::CardNumber => ("card_number", none()),
             Self::OtherBranch => ("other_branch", none()),
             Self::PictureTooLarge => ("picture_too_large", none()),
+            Self::AlreadyExists(n) => ("already_exists", n.clone()),
             Self::Busy => ("busy", none()),
             Self::WeakPassword => ("weak_password", none()),
             Self::NoBackupPassword => ("no_backup_password", none()),

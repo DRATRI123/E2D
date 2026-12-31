@@ -138,24 +138,7 @@ impl Store {
 
     /// Hides the product from lists. Old bills keep it.
     pub fn archive_product(&mut self, id: &str) -> Result<()> {
-        self.action(|a| {
-            let n = a.tx.execute(
-                "UPDATE products SET archived=1, updated_ms=?3 WHERE id=?1 AND org_id=?2",
-                params![id, a.ctx.org, a.now],
-            )?;
-            if n == 0 {
-                return Err(Error::NotFound("product"));
-            }
-            let after = json!({ "products": rows_json(&a.tx, "products", "id", id)? });
-            a.record(
-                "product.archived",
-                id,
-                Change {
-                    after,
-                    ..Default::default()
-                },
-            )
-        })
+        self.action(|a| a.archive("products", "product.archived", id))
     }
 
     pub fn product(&self, id: &str) -> Result<ProductRow> {

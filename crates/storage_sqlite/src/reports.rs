@@ -357,7 +357,7 @@ const TABLES: [Def; 5] = [
             ("tax-category", Text, false),
             ("quantity", Qty, false),
         ],
-        sql: "SELECT p.name,p.name_alt,p.barcode,p.hsn,p.unit,p.sale_price_e4/100,p.mrp_e4/100,p.purchase_price_e4/100,
+        sql: "SELECT p.name,p.name_alt,p.barcode,p.hsn,p.unit,p.selling_price_e4/100,p.mrp_paise,p.purchase_price_e4/100,
                      p.tax_category_code,coalesce(b.qty_e3,0),NULL
               FROM products p LEFT JOIN stock_balances b ON b.product_id=p.id AND b.warehouse_id=?3
               WHERE p.org_id=?1 AND p.archived=0 ORDER BY p.name COLLATE NOCASE",

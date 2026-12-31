@@ -1,4 +1,6 @@
-//! A report as a plain table, and its export to CSV and Excel.
+//! A report as a plain table, its export to CSV and Excel, and reading of such files.
+pub mod read;
+
 use bos_domain::{Date, Paise, Qty, format};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 
@@ -99,7 +101,7 @@ impl Cell {
 }
 
 /// Excel and LibreOffice run text that starts like this as a formula.
-fn harmless(s: &str) -> String {
+pub(crate) fn harmless(s: &str) -> String {
     let start = s.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if start.starts_with(['=', '+', '-', '@', '|', '%']) || s.starts_with(['\t', '\r', '\n']) {
         format!("'{s}")
@@ -108,7 +110,7 @@ fn harmless(s: &str) -> String {
     }
 }
 
-fn quoted(s: &str) -> String {
+pub(crate) fn quoted(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r', '\'']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {

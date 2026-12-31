@@ -8,3 +8,5 @@ license.workspace = true
 [dependencies]
 bos-domain.workspace = true
 rust_xlsxwriter.workspace = true
+calamine.workspace = true
+csv.workspace = true
