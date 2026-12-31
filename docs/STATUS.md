@@ -58,7 +58,7 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Reports with compare, PDF, Excel and CSV | Testing | A test compares all totals with the accounts | Screen shows 500 rows, the file has all |
 | Expenses | Testing | Storage tests | |
 | Import from Excel or CSV with check, error file and undo | Testing | `import.rs`, device test through the screens | Phone's own file screen not tried: the emulator has none |
-| Encrypted backup, recovery key, daily copy to a folder, restore, undo restore | Testing | `backup.rs`, device tests, also with a folder that damages files | Real memory card, USB and cloud folders not tried. Large files: about 16 KB for each bill, see [benchmarks](benchmarks.md) |
+| Encrypted backup, recovery key, daily copy to a folder, restore, undo restore | Testing | `backup.rs`, device tests, also with a folder that damages files | Real memory card, USB and cloud folders not tried. Large files: about 20 KB for each bill, see [benchmarks](benchmarks.md) |
 | Move from R1 to R2 without losing data | Testing | `upgrade.rs` from the real R1 database; R1 app updated on the emulator | |
 | Several GST registrations | Testing | Storage tests | |
 | Sample business | Testing | Device test: it never touches real data | |
