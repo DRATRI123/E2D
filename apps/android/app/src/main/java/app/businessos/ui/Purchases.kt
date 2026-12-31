@@ -1,6 +1,5 @@
 package app.businessos.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,14 +27,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.BuyLine
 import app.businessos.R
 import app.businessos.buyLine
+import app.businessos.device.OnBack
+import app.businessos.device.Scanner
 import kotlinx.coroutines.launch
 import uniffi.bos_core.BatchInput
 import uniffi.bos_core.BillFilter
@@ -271,7 +272,7 @@ private fun PurchaseSave(p: PurchasePreview?, action: Action, onSaved: (String) 
 /** Everything about one product on a purchase, also batch, expiry and serial numbers. */
 @Composable
 private fun BuyLineForm(old: BuyLine, type: DocType, onBack: () -> Unit, onDone: suspend (BuyLine?) -> Unit) {
-    BackHandler(onBack = onBack)
+    OnBack(onBack = onBack)
     val action = rememberAction()
     val p = old.product
     val l = old.line
@@ -344,14 +345,14 @@ fun SerialField(text: String, onChange: (String) -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     Field(text, onChange, stringResource(R.string.serial_numbers), caps = KeyboardCapitalization.Characters, lines = 8,
         help = stringResource(R.string.one_per_line), limit = 20_000, trailing = {
-            IconButton({ scanning = true }) { Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode)) }
+            ScanButton { scanning = true }
         })
     if (scanning) Scanner({ scanning = false }) { onChange((text.trimEnd() + "\n" + it).trim()) }
 }
 
 @Composable
 private fun PurchaseOptions(head: PurchaseInput, onBack: () -> Unit, change: ((PurchaseInput) -> PurchaseInput) -> Unit) {
-    BackHandler(onBack = onBack)
+    OnBack(onBack = onBack)
     val isBill = head.docType == DocType.PURCHASE_INVOICE
     FormScreen(stringResource(R.string.purchase_options), onBack) {
         DateField(stringResource(if (isBill) R.string.due_date else R.string.expected_on), head.dueDate, canClear = true) { d -> change { it.copy(dueDate = d) } }

@@ -1203,7 +1203,7 @@
     <string name="loading_business">వ్యాపారం లోడ్ అవుతోంది</string>
     <string name="loading_text">యాప్ తెరిచి ఉంచండి. ఇంటర్నెట్ ఆగితే, ఆగిన చోటు నుండే కొనసాగుతుంది.</string>
     <string name="login_name">సైన్-ఇన్ పేరు</string>
-    <string name="login_name_help">3 నుండి 40 చిన్న ఇంగ్లీష్ అక్షరాలు లేదా అంకెలు, ఉదాహరణకు ravi1</string>
+    <string name="login_name_help">3 నుండి 40 చిన్న ఇంగ్లీష్ అక్షరాలు లేదా అంకెలు, ఉదాహరణకు ravi22</string>
     <string name="may_see">ఏమి చూడవచ్చు</string>
     <string name="my_sign_in">నా సైన్-ఇన్</string>
     <string name="my_tasks">నా పనులు</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">ఆ కాలపు ఖాతాలు లాక్ అయి ఉన్నాయి.</string>
     <string name="why_removed">ఈ ఫోన్‌ను వ్యాపారం నుండి తీసేశారు.</string>
     <string name="you">మీరు</string>
+    <string name="yes">అవును</string>
+    <string name="no">కాదు</string>
 </resources>

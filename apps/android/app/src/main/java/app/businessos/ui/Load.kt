@@ -1,7 +1,5 @@
 package app.businessos.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.businessos.AppState
 import app.businessos.R
+import app.businessos.device.Device
+import app.businessos.device.noPicker
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -119,9 +119,9 @@ fun <T> rememberPaged(vararg keys: Any?, load: suspend AppState.(T?) -> List<T>)
 }
 
 /** Turns an error code of the core into a sentence that says what to do. */
-fun errorText(context: Context, e: Throwable): String {
+fun errorText(context: Device, e: Throwable): String {
     if (e is java.io.IOException) return context.getString(R.string.err_file, e.message.orEmpty())
-    if (e is ActivityNotFoundException) return context.getString(R.string.err_no_picker)
+    if (noPicker(e)) return context.getString(R.string.err_no_picker)
     if (e is SecurityException) return context.getString(R.string.err_no_access)
     if (e is CoreException.NotAllowed) return context.getString(R.string.why_not_allowed)
     if (e !is CoreException.Failed) return context.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
@@ -235,7 +235,7 @@ fun errorText(context: Context, e: Throwable): String {
     return context.getString(id, e.detail)
 }
 
-private fun fieldName(context: Context, field: String): String = when (field) {
+private fun fieldName(context: Device, field: String): String = when (field) {
     "business_name" -> R.string.business_name
     "name" -> R.string.name
     "state" -> R.string.state

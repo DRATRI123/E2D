@@ -1,25 +1,37 @@
 package app.businessos.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.text.font.FontFamily
+import app.businessos.device.Place
 import app.businessos.device.backupName
 import app.businessos.device.copyChecked
+import app.businessos.device.copyIn
+import app.businessos.device.device
+import app.businessos.device.folderName
 import app.businessos.device.keepAccess
+import app.businessos.device.rememberFilePicker
+import app.businessos.device.rememberFolderPicker
+import app.businessos.device.rememberSavePlace
 import app.businessos.device.saveToFolder
 import java.io.File
 import java.text.DateFormat
@@ -35,22 +47,22 @@ internal fun time(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.
 @Composable
 fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val state by rememberLoad { read { backupState() to setting("backup_folder").orEmpty() } }
     var asking by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
     var recovery by rememberSaveable { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<BackupInfo?>(null) }
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) action.run {
+    val folder = rememberFolderPicker { uri ->
+        action.run {
             keepAccess(context, uri)
             app.write { setSetting("backup_folder", uri.toString()) }
             done = app.backup { file, info -> saveToFolder(context, uri.toString(), file, info.madeMs) }
         }
     }
-    var place by remember { mutableStateOf<CompletableDeferred<Uri?>?>(null) }
-    val single = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { place?.complete(it) }
+    var place by remember { mutableStateOf<CompletableDeferred<Place?>?>(null) }
+    val single = rememberSavePlace { place?.complete(it) }
     recovery?.let { return RecoveryKey(it) { recovery = null } }
     FormScreen(stringResource(R.string.backup), onBack) {
         Loaded(state) { (b, where) ->
@@ -78,9 +90,9 @@ fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
                         action.run {
                             done = if (where.isNotEmpty()) app.backup { file, info -> saveToFolder(context, where, file, info.madeMs) }
                             else app.backup { file, info ->
-                                val answer = CompletableDeferred<Uri?>()
+                                val answer = CompletableDeferred<Place?>()
                                 place = answer
-                                single.launch(backupName(info.madeMs))
+                                single(backupName(info.madeMs))
                                 val to = answer.await() ?: throw CoreException.Failed("backup_not_saved", "")
                                 copyChecked(context, file, to)
                             }
@@ -89,7 +101,7 @@ fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     Section(stringResource(R.string.daily_backup))
                     Text(stringResource(if (where.isEmpty()) R.string.no_folder else R.string.folder_set, folderName(where)))
                     Muted(stringResource(R.string.folder_help))
-                    SecondButton(stringResource(R.string.choose_folder), enabled = !action.busy) { action.run { folder.launch(null) } }
+                    SecondButton(stringResource(R.string.choose_folder), enabled = !action.busy) { action.run { folder() } }
                     if (where.isNotEmpty()) TextButton({ action.run { app.write { setSetting("backup_folder", "") } } }) {
                         Text(stringResource(R.string.stop_daily))
                     }
@@ -108,9 +120,6 @@ fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
         no = stringResource(R.string.keep), onYes = { app.undoRestore() },
     ) { Text(stringResource(R.string.undo_restore_text)) }
 }
-
-/** The last part of the folder address is readable for the usual storage places. */
-private fun folderName(uri: String) = Uri.decode(uri).substringAfterLast('/').substringAfterLast(':')
 
 @Composable
 private fun PasswordDialog(onClose: () -> Unit, onSave: suspend (String) -> Unit) {
@@ -153,21 +162,21 @@ private fun RecoveryKey(key: String, onDone: () -> Unit) {
 @Composable
 fun RestoreScreen(onBack: () -> Unit, onDone: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     var file by rememberSaveable { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var info by remember { mutableStateOf<BackupInfo?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) action.run {
-            file = withContext(Dispatchers.IO) { copyIn(context, uri).path }
+    val pick = rememberFilePicker { uri ->
+        action.run {
+            file = withContext(Dispatchers.IO) { context.copyIn(uri, "restore.bosbackup").path }
             info = null
         }
     }
     ClearErrorOn(action, secret)
     FormScreen(stringResource(R.string.restore), onBack) {
         Text(stringResource(R.string.restore_steps))
-        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { action.run { pick.launch(arrayOf("*/*")) } }
+        SecondButton(stringResource(R.string.choose_file), enabled = !action.busy) { action.run { pick() } }
         val found = info
         if (file.isNotEmpty() && found == null) {
             Secret(secret, { secret = it }, stringResource(R.string.password_or_key))
@@ -198,11 +207,4 @@ fun RestoreScreen(onBack: () -> Unit, onDone: () -> Unit) {
             }
         }
     }
-}
-
-private fun copyIn(context: Context, uri: Uri): File {
-    val file = File(context.cacheDir, "restore.bosbackup")
-    val input = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("no data")
-    input.use { from -> file.outputStream().use { from.copyTo(it) } }
-    return file
 }

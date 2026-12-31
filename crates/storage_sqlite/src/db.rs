@@ -5,6 +5,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params, types::Valu
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 /// Clock and randomness come from outside, so tests can control them.
 pub trait Env: Send {
@@ -123,8 +124,20 @@ impl Store {
     }
 }
 
+/// Starts SQLite and its encryption in one thread before any file is opened.
+/// SQLite says "ready" to a second thread while the encryption is still starting, and that
+/// thread then cannot set its key. All others wait here until the first one is through.
+fn start_library() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        // A failure here is not lost: opening the real file reports it.
+        let _ = Connection::open_in_memory();
+    });
+}
+
 /// Opens an encrypted file and proves that the key fits.
 pub(crate) fn open_file(path: &Path, key: &[u8; 32]) -> Result<Connection> {
+    start_library();
     let conn = Connection::open(path)?;
     conn.pragma_update(None, "key", format!("x'{}'", hex(key)))?;
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
@@ -171,6 +184,10 @@ impl Action<'_> {
     /// Writes the change log entry. A new bill or payment is its own record and never changes,
     /// so `after` may stay empty for it.
     pub fn record(&self, kind: &str, id: &str, change: Change) -> Result<()> {
+        // Two records without an id would be one record.
+        if id.is_empty() {
+            return Err(Error::Invalid("id"));
+        }
         let entity = kind.split('.').next().unwrap_or(kind);
         self.tx
             .prepare_cached("INSERT INTO audit_logs VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)")?

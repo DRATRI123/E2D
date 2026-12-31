@@ -20,6 +20,11 @@ const ALLOWED: [&str; 11] = [
     "CC0-1.0",
 ];
 
+/// Licences that are fine for one library only, each decided by reading its text.
+/// webpki-roots is data (the public list of certificate authorities). Its licence asks only
+/// that the text goes with it, and the About screen shows it.
+const DECIDED: [(&str, &str); 1] = [("webpki-roots", "CDLA-Permissive-2.0")];
+
 const OTHER_PARTS: &str = "BusinessOS uses these open-source parts. Thank you to everyone who made them.
 
 SQLite: public domain.
@@ -38,6 +43,10 @@ fn suitable(expression: &str) -> bool {
             part.split(" OR ")
                 .any(|l| ALLOWED.contains(&l.trim_matches(['(', ')', ' '])))
         })
+}
+
+fn decided(name: &str, expression: &str) -> bool {
+    DECIDED.contains(&(name, expression))
 }
 
 fn texts(dir: &Path) -> Vec<String> {
@@ -107,7 +116,7 @@ pub fn collect() -> Result {
             p["name"].as_str().unwrap_or(""),
             p["version"].as_str().unwrap_or("")
         );
-        if !suitable(expression) {
+        if !suitable(expression) && !decided(p["name"].as_str().unwrap_or(""), expression) {
             refused.push(name.clone());
         }
         let manifest = Path::new(p["manifest_path"].as_str().unwrap_or(""));
@@ -141,7 +150,7 @@ pub fn collect() -> Result {
 
 #[cfg(test)]
 mod tests {
-    use super::suitable;
+    use super::{decided, suitable};
 
     #[test]
     fn licence_rules() {
@@ -150,5 +159,10 @@ mod tests {
         assert!(suitable("MIT/Apache-2.0"));
         assert!(!suitable("GPL-3.0"));
         assert!(!suitable("MIT AND AGPL-3.0"));
+        // A decision for one library opens nothing for the others.
+        assert!(decided("webpki-roots", "CDLA-Permissive-2.0"));
+        assert!(!decided("webpki-roots", "GPL-3.0"));
+        assert!(!decided("another", "CDLA-Permissive-2.0"));
+        assert!(!suitable("CDLA-Permissive-2.0"));
     }
 }

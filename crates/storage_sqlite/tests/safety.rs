@@ -337,3 +337,42 @@ fn check_my_data_finds_damage() {
         assert_eq!(x.s.check_data().unwrap(), []);
     }
 }
+
+/// A phone without a server belongs to its owner, also after more people were added while the clock was wrong.
+#[test]
+fn the_owner_stays_the_user_of_a_single_phone() {
+    let mut shop = shop("regular");
+    let who = |s: &Store| {
+        s.people()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.me)
+            .unwrap()
+            .person
+            .role
+    };
+    assert_eq!(who(&shop.s), "owner");
+    let branch = shop.s.branches().unwrap()[0].id.clone();
+    let mut ravi = Person {
+        name: "Ravi".into(),
+        role: "cashier".into(),
+        scope: "all".into(),
+        branch_id: Some(branch),
+        ..Default::default()
+    };
+    assert!(matches!(
+        shop.s.save_person(&ravi),
+        Err(Error::Invalid("id"))
+    ));
+    ravi.id = shop.s.new_id();
+    shop.s.save_person(&ravi).unwrap();
+    assert_eq!(who(&shop.s), "owner");
+    // The clock was wrong when the business was made and is right now.
+    shop.env
+        .now
+        .store(NOON - 900 * 86_400_000, std::sync::atomic::Ordering::SeqCst);
+    ravi.id = shop.s.new_id();
+    ravi.name = "Meena".into();
+    shop.s.save_person(&ravi).unwrap();
+    assert_eq!(who(&shop.s), "owner");
+}

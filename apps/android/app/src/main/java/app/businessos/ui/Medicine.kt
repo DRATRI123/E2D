@@ -18,14 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
-import android.text.format.DateFormat
-import java.util.Date
+import app.businessos.device.dayAndTime
+import app.businessos.device.device
+import app.businessos.device.language
 import uniffi.bos_core.ClaimCheck
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.Prescription
@@ -73,7 +73,7 @@ fun MedicineHomeScreen(onBack: () -> Unit, open: (String) -> Unit) {
 
 @Composable
 private fun HealthLooks(onClose: () -> Unit) {
-    val context = LocalContext.current
+    val context = device()
     val state by rememberLoad { read { healthLooks(100u) } }
     AlertDialog(
         onDismissRequest = onClose,
@@ -84,7 +84,7 @@ private fun HealthLooks(onClose: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (rows.isEmpty()) Muted(stringResource(R.string.no_entries))
                         for (r in rows) {
-                            val at = Date(r.atMs).let { DateFormat.getDateFormat(context).format(it) + " " + DateFormat.getTimeFormat(context).format(it) }
+                            val at = context.dayAndTime(r.atMs)
                             val what = when (r.what.substringBefore(' ')) {
                                 "print" -> stringResource(R.string.look_print, r.what.substringAfter(' '))
                                 "bill" -> stringResource(R.string.look_bill)

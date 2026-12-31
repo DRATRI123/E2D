@@ -100,7 +100,7 @@ fun PersonScreen(id: String, onBack: () -> Unit) {
             ErrorBox(action.error)
             MainButton(stringResource(R.string.save), action) {
                 action.run {
-                    app.write { savePerson(p) }
+                    app.write { savePerson(if (p.id.isEmpty()) p.copy(id = newId()) else p) }
                     onBack()
                 }
             }
@@ -190,7 +190,7 @@ fun RoleScreen(id: String, onBack: () -> Unit) {
             MainButton(stringResource(R.string.save), action) {
                 action.run {
                     fun limit(text: String) = if (text.isBlank()) null else number(text, 2, "amount")
-                    app.write { saveCustomRole(CustomRole(old?.id.orEmpty(), name, rights, Limits(limit(discount), limit(refund), limit(payment)))) }
+                    app.write { saveCustomRole(CustomRole(old?.id ?: newId(), name, rights, Limits(limit(discount), limit(refund), limit(payment)))) }
                     onBack()
                 }
             }

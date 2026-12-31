@@ -1,7 +1,6 @@
 package app.businessos.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,12 +19,13 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import app.businessos.R
+import app.businessos.device.chooseLanguage
+import app.businessos.device.device
+import app.businessos.device.language
 import uniffi.bos_core.Business
 import uniffi.bos_core.Choice
 
@@ -48,10 +48,11 @@ val LANGUAGES = listOf(
 @Composable
 fun LanguageChips() {
     val now = language()
+    val device = device()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((code, name) in LANGUAGES) FilterChip(
             selected = code == now,
-            onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code)) },
+            onClick = { chooseLanguage(device, code) },
             label = { Text(name) },
         )
     }
@@ -66,7 +67,7 @@ private val BusinessSaver: Saver<Business, Any> = listSaver(
 
 @Composable
 private fun BusinessFields(b: Business, full: Boolean, onChange: (Business) -> Unit) {
-    val context = LocalContext.current
+    val context = device()
     Field(b.name, { onChange(b.copy(name = it)) }, stringResource(R.string.business_name))
     if (full) Field(b.nameAlt, { onChange(b.copy(nameAlt = it)) }, stringResource(R.string.second_name),
         help = stringResource(R.string.second_name_help))
@@ -134,7 +135,7 @@ fun Onboarding() {
 @Composable
 fun BranchesScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val state by rememberLoad { read { branches() } }
     FormScreen(stringResource(R.string.gst_places), onBack) {

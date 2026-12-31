@@ -511,24 +511,46 @@ impl Store {
                  (SELECT name FROM parties WHERE id=q.entity_id),(SELECT name FROM products WHERE id=q.entity_id),
                  (SELECT p.name||' · '||s.serial_no FROM serials s JOIN products p ON p.id=s.product_id WHERE s.id=q.entity_id),
                  (SELECT p.name||' · '||b.batch_no FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=q.entity_id),
-                 (SELECT name FROM users WHERE id=q.entity_id),'')
+                 (SELECT name FROM users WHERE id=q.entity_id),(SELECT title FROM tasks WHERE id=q.entity_id),
+                 (SELECT name FROM price_lists WHERE id=q.entity_id),(SELECT name FROM branches WHERE id=q.entity_id),
+                 (SELECT name FROM warehouses WHERE id=q.entity_id),(SELECT name FROM custom_roles WHERE id=q.entity_id),
+                 (SELECT code FROM coupons WHERE id=q.entity_id),(SELECT name FROM accounts WHERE id=q.entity_id),'')
              FROM attention q LEFT JOIN users u ON u.id=q.user_id WHERE q.resolved_ms IS NULL ORDER BY q.created_ms,q.id LIMIT 500",
         )?;
         let rows = st.query_map([], |r| {
+            let field: String = r.get(4)?;
+            let value = |at| self.named(&field, plain(&r.get::<_, String>(at)?));
             Ok(QuestionRow {
                 id: r.get(0)?,
                 kind: r.get(1)?,
                 entity: r.get(2)?,
                 entity_id: r.get(3)?,
-                field: r.get(4)?,
-                kept: plain(&r.get::<_, String>(5)?),
-                other: plain(&r.get::<_, String>(6)?),
+                kept: value(5)?,
+                other: value(6)?,
+                field,
                 person: r.get(7)?,
                 created_ms: r.get(8)?,
                 title: r.get(9)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The name behind an id, so that a person can choose. Other values stay as they are.
+    fn named(&self, field: &str, value: String) -> rusqlite::Result<String> {
+        let table = match field {
+            "price_list_id" => "price_lists",
+            "branch_id" => "branches",
+            "custom_role_id" => "custom_roles",
+            "for_user" => "users",
+            _ => return Ok(value),
+        };
+        let sql = format!("SELECT name FROM {table} WHERE id=?1");
+        let name = self
+            .conn
+            .query_row(&sql, [&value], |r| r.get(0))
+            .optional()?;
+        Ok(name.unwrap_or(value))
     }
 
     /// Closes a question. With `take_other` the value that was not kept is written into the record.

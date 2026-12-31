@@ -1,11 +1,11 @@
 package app.businessos.ui
 
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
-import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,17 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
 import app.businessos.R
+import app.businessos.device.askFingerprint
+import app.businessos.device.device
+import app.businessos.device.fingerprintReady
 import uniffi.bos_core.CoreException
 
 /** The PIN is kept out of saved screen state and out of the keyboard's word list. */
@@ -37,33 +32,10 @@ private fun PinField(state: TextFieldState, label: String) = OutlinedSecureTextF
     modifier = Modifier.fillMaxWidth(),
 )
 
-private tailrec fun Context.activity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
-}
-
-private fun fingerprintReady(context: Context) =
-    BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-
-private fun askFingerprint(context: Context, onOk: () -> Unit) {
-    val activity = context.activity() ?: return
-    val callback = object : BiometricPrompt.AuthenticationCallback() {
-        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
-    }
-    BiometricPrompt(activity, ContextCompat.getMainExecutor(context), callback).authenticate(
-        BiometricPrompt.PromptInfo.Builder()
-            .setTitle(context.getString(R.string.unlock))
-            .setNegativeButtonText(context.getString(R.string.use_pin))
-            .setAllowedAuthenticators(BIOMETRIC_STRONG)
-            .build(),
-    )
-}
-
 @Composable
 fun LockScreen() {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val pin = remember { TextFieldState() }
     var finger by remember { mutableStateOf(false) }
@@ -91,7 +63,7 @@ fun LockScreen() {
 @Composable
 fun LockSettings(onBack: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val current = remember { TextFieldState() }
     val new = remember { TextFieldState() }

@@ -15,11 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
 import app.businessos.device.receipt
 import app.businessos.device.shareFile
 import uniffi.bos_core.BillShare
@@ -56,7 +56,7 @@ fun PaymentRow(p: PaymentListRow, onClick: () -> Unit) =
 @Composable
 fun PaymentScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val state by rememberLoad(id) { read { payment(id) to setting("printer").orEmpty() } }
     var cancelling by remember { mutableStateOf(false) }

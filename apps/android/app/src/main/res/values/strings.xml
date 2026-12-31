@@ -1136,14 +1136,14 @@
     <string name="ask_used_twice">Credit was used twice</string>
     <string name="ask_used_twice_help">Two phones used the same advance or credit note. Look at both bills; one of them is still to be paid.</string>
     <string name="attendance">Attendance</string>
-    <string name="attendance_text">Everyone can mark the own day once. A manager can mark and correct for all. This is not a salary record.</string>
+    <string name="attendance_text">Everyone can mark their own day once. A manager can mark and correct for all. This is not a salary record.</string>
     <string name="bill">Bill</string>
     <string name="bill_letters">Letters in the bill numbers of this phone: %s</string>
     <string name="branch">Branch</string>
     <string name="came_back_text">The person can sign in again with a new code.</string>
     <string name="clock_check">Check date and time of this phone</string>
     <string name="clock_wrong">Wrong clock</string>
-    <string name="clock_wrong_text">This phone and the server differ by about %1$d minutes. Set date and time to automatic. New bills would get a wrong date.</string>
+    <string name="clock_wrong_text">The clocks of this phone and the server do not agree. Difference in minutes: %1$d. Set date and time to automatic. New bills would get a wrong date.</string>
     <string name="connect_business">Connect this business</string>
     <string name="connect_text">The person who set up the server gives you a code. Your data is copied to the server once, and then every phone stays up to date.</string>
     <string name="device">Phone</string>
@@ -1204,7 +1204,7 @@
     <string name="loading_business">Loading the business</string>
     <string name="loading_text">Keep the app open. If the internet breaks, it goes on where it stopped.</string>
     <string name="login_name">Sign-in name</string>
-    <string name="login_name_help">3 to 40 small letters or digits, for example ravi1</string>
+    <string name="login_name_help">3 to 40 small letters or digits, for example ravi22</string>
     <string name="may_see">May see</string>
     <string name="my_sign_in">My sign-in</string>
     <string name="my_tasks">My tasks</string>
@@ -1235,7 +1235,7 @@
     <string name="refuse">Refuse</string>
     <string name="refused">Not accepted</string>
     <string name="refused_by">Refused by %s</string>
-    <string name="refused_depending">%1$d more changes wait behind it.</string>
+    <string name="refused_depending">More changes waiting behind it: %1$d</string>
     <string name="refused_help">The server could not take these changes</string>
     <string name="refused_text">These changes are on this phone only. Send them again after the reason is gone, or take them back.</string>
     <string name="remove_phone_text">The phone is signed out at once. Work that it did not send yet comes to “Held work”, and you decide about it.</string>
@@ -1289,8 +1289,8 @@
     <string name="role_warehouse">Warehouse manager</string>
     <string name="saved_file">File saved</string>
     <string name="scope_all">Everything</string>
-    <string name="scope_branch">Only the own branch</string>
-    <string name="scope_own">Only the own work</string>
+    <string name="scope_branch">Only their branch</string>
+    <string name="scope_own">Only their own work</string>
     <string name="send">Send</string>
     <string name="send_again">Send again</string>
     <string name="server">Server</string>
@@ -1312,14 +1312,14 @@
     <string name="stop_joining">Stop and start empty</string>
     <string name="stored_backups">Backups on the server</string>
     <string name="stored_backups_text">Tap one to save the file. Open it on a new phone with “Restore from a file” and your backup password.</string>
-    <string name="sync_attention">%1$d need your attention</string>
+    <string name="sync_attention">Need your attention: %1$d</string>
     <string name="sync_done">All sent and up to date</string>
     <string name="sync_last">Last exchange: %s</string>
-    <string name="sync_loading">%1$d percent done</string>
+    <string name="sync_loading">Done: %1$d%%</string>
     <string name="sync_never">Not exchanged yet</string>
     <string name="sync_now">Exchange now</string>
     <string name="sync_offline_ok">Without internet you can go on working. The rest happens by itself.</string>
-    <string name="sync_waiting">%1$d wait to be sent</string>
+    <string name="sync_waiting">Waiting to be sent: %1$d</string>
     <string name="take_back">Take back</string>
     <string name="take_back_text">The change is undone on this phone, together with everything that needs it.</string>
     <string name="take_other">Take the other value</string>
@@ -1353,4 +1353,6 @@
     <string name="why_period_locked">The books of that time are locked.</string>
     <string name="why_removed">This phone was removed from the business.</string>
     <string name="you">You</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
 </resources>

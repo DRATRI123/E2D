@@ -1203,7 +1203,7 @@
     <string name="loading_business">ബിസിനസ്സ് ലോഡ് ചെയ്യുന്നു</string>
     <string name="loading_text">ആപ്പ് തുറന്നുവയ്ക്കുക. ഇന്റർനെറ്റ് മുറിഞ്ഞാൽ, നിന്നിടത്തുനിന്ന് തുടരും.</string>
     <string name="login_name">സൈൻ-ഇൻ പേര്</string>
-    <string name="login_name_help">3 മുതൽ 40 വരെ ചെറിയ ഇംഗ്ലീഷ് അക്ഷരങ്ങളോ അക്കങ്ങളോ, ഉദാഹരണം ravi1</string>
+    <string name="login_name_help">3 മുതൽ 40 വരെ ചെറിയ ഇംഗ്ലീഷ് അക്ഷരങ്ങളോ അക്കങ്ങളോ, ഉദാഹരണം ravi22</string>
     <string name="may_see">എന്ത് കാണാം</string>
     <string name="my_sign_in">എന്റെ സൈൻ-ഇൻ</string>
     <string name="my_tasks">എന്റെ ജോലികൾ</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">ആ സമയത്തെ കണക്കുകൾ പൂട്ടിയിരിക്കുന്നു.</string>
     <string name="why_removed">ഈ ഫോൺ ബിസിനസ്സിൽ നിന്ന് നീക്കിയതാണ്.</string>
     <string name="you">നിങ്ങൾ</string>
+    <string name="yes">അതെ</string>
+    <string name="no">അല്ല</string>
 </resources>

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,12 +15,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.Scanner
 import uniffi.bos_core.BatchInput
 import uniffi.bos_core.Choice
 import uniffi.bos_core.ComboPart
@@ -148,9 +146,7 @@ private fun ProductFields(title: String, data: ProductData, onBack: () -> Unit, 
         Field(hsn, { hsn = it }, stringResource(R.string.hsn_optional), type = KeyboardType.Number)
         Field(barcode, { barcode = it }, stringResource(R.string.barcode_optional), caps = KeyboardCapitalization.None,
             trailing = {
-                IconButton({ scanning = true }) {
-                    Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode))
-                }
+                ScanButton { scanning = true }
             })
         if (!set) {
             Section(stringResource(R.string.stock))

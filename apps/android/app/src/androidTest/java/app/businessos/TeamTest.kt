@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.bos_core.BillFilter
 import uniffi.bos_core.Business
+import uniffi.bos_core.Core
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.Discount
 import uniffi.bos_core.DocType
@@ -36,6 +37,8 @@ import uniffi.bos_core.LinkState
 import uniffi.bos_core.Person
 import uniffi.bos_core.Product
 import uniffi.bos_core.ProductDetails
+import uniffi.bos_core.Task
+import uniffi.bos_core.readJoinCode
 
 private const val PASSWORD = "seven green parrots"
 
@@ -119,7 +122,7 @@ class TeamTest {
         ready()
         picture("server")
         val (invitation, own) = runBlocking {
-            state.write { savePerson(Person("", "Ravi", "", "cashier", null, "all", branches().first().id)) }
+            state.write { savePerson(Person(newId(), "Ravi", "", "cashier", null, "all", branches().first().id)) }
             state.team.exchange()
             val ravi = state.read { people().single { it.person.name == "Ravi" }.person.id }
             state.read { invite(ravi).text to serverCode() }
@@ -169,5 +172,51 @@ class TeamTest {
             assertTrue(state.read { checkData() }.isEmpty())
         }
         picture("home-owner")
+        apart()
+    }
+
+    /** Two phones without internet sell the same last pieces and change the same product. Later the fourth phone gets lost. */
+    private fun apart() {
+        val file = File(target.cacheDir, "other").apply { deleteRecursively(); mkdirs() }.resolve("other.db")
+        val other = Core.open(file.path, ByteArray(32) { 7 })
+        val id = runBlocking {
+            other.join(readJoinCode(state.read { serverCode() }), "asha", PASSWORD, "Shop 2")
+            repeat(20) { if (other.syncInfo().state != LinkState.READY) other.sync() }
+            state.team.exchange()
+            val oil = state.read { products("Oil", null, 1u) }.single()
+            state.cart.start(DocType.TAX_INVOICE)
+            state.cart.add(oil, qty = 9_000)
+            val bill = state.cart.toBill()
+            // The other phone works first and has no internet.
+            other.finalizeBill(bill.copy(id = other.newId()))
+            other.saveProduct(other.productForm(oil.id).let { it.copy(product = it.product.copy(name = "Til Oil")) })
+            state.write { finalizeBill(bill) }
+            state.cart.start(DocType.TAX_INVOICE)
+            state.write { saveProduct(productForm(oil.id).let { it.copy(product = it.product.copy(name = "Sesame Oil")) }) }
+            state.team.exchange()
+            other.sync()
+            state.team.exchange()
+            assertEquals(-9_000L, state.read { product(oil.id) }.stockE3)
+            assertEquals(setOf("two_values", "stock_below_zero"), state.read { questions() }.map { it.kind }.toSet())
+            assertEquals(3, state.read { bills(BillFilter(Group.BILLS, null, "", false), null, 10u) }.map { it.number }.toSet().size)
+            oil.id
+        }
+        ui.waitForIdle()
+        picture("home-questions")
+        tap(R.string.questions)
+        waitFor(text(R.string.take_other))
+        picture("questions")
+        tap(R.string.take_other)
+        ui.waitUntil(60_000) { runBlocking { state.read { product(id).name } == "Til Oil" } }
+        // The other phone is taken out. What it still sends waits for the owner.
+        runBlocking {
+            val mine = state.read { devices() }.single { it.name == "Shop 2" }
+            other.saveTask(Task(other.newId(), "Call the supplier", "", null, null))
+            state.write { removeDevice(mine.id) }
+            state.team.exchange()
+            runCatching { other.sync() }
+            assertEquals(1, state.read { heldChanges() }.size)
+            other.close()
+        }
     }
 }

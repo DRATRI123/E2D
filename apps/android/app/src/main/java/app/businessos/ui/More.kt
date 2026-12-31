@@ -1,12 +1,5 @@
 package app.businessos.ui
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.bluetooth.BluetoothDevice
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,14 +16,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import app.businessos.BuildConfig
 import app.businessos.R
-import app.businessos.device.pairedDevices
+import app.businessos.device.ReceiptPrinter
+import app.businessos.device.VERSION
+import app.businessos.device.device
+import app.businessos.device.licences
 import app.businessos.device.printTest
+import app.businessos.device.printerAccess
+import app.businessos.device.receiptPrinters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,21 +114,14 @@ fun CheckScreen(onBack: () -> Unit) {
 
 @Composable
 fun PrinterScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
-    fun allowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-    var granted by remember { mutableStateOf(allowed()) }
-    var asked by remember { mutableStateOf(false) }
+    val access = printerAccess()
     var look by remember { mutableIntStateOf(0) }
     var sent by remember { mutableStateOf(false) }
     val app = LocalApp.current
     val state by rememberLoad { read { Triple(setting("printer").orEmpty(), setting("printer_name").orEmpty(), setting("printer_paper") ?: "80") } }
     val saved = (state as? Load.Ready)?.value
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
-        asked = true
-    }
     FormScreen(stringResource(R.string.printer), onBack) {
         Text(stringResource(R.string.printer_steps))
         if (saved != null) {
@@ -155,24 +143,21 @@ fun PrinterScreen(onBack: () -> Unit) {
         ErrorBox(action.error)
         if (action.busy) Waiting()
         if (sent) Text(stringResource(R.string.print_sent))
-        if (!granted) {
-            if (asked) Text(stringResource(R.string.bluetooth_denied))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SecondButton(stringResource(R.string.allow_bluetooth)) {
-                ask.launch(Manifest.permission.BLUETOOTH_CONNECT)
-            }
+        if (!access.granted) {
+            if (access.denied) Text(stringResource(R.string.bluetooth_denied))
+            access.ask?.let { SecondButton(stringResource(R.string.allow_bluetooth), onClick = it) }
             return@FormScreen
         }
-        val devices = remember(look) { pairedDevices(context) }
+        val devices = remember(look) { receiptPrinters(context) }
         when {
             devices == null -> Text(stringResource(R.string.bluetooth_off))
             devices.isEmpty() -> Text(stringResource(R.string.no_printers))
             else -> for (d in devices) PrinterRow(d, enabled = !action.busy) {
                 sent = false
                 action.run {
-                    val name = printerName(d)
                     app.write {
                         setSetting("printer", d.address)
-                        setSetting("printer_name", name)
+                        setSetting("printer_name", d.name)
                     }
                 }
             }
@@ -181,24 +166,21 @@ fun PrinterScreen(onBack: () -> Unit) {
     }
 }
 
-@android.annotation.SuppressLint("MissingPermission")
-private fun printerName(d: BluetoothDevice): String = d.name ?: d.address
-
 @Composable
-private fun PrinterRow(d: BluetoothDevice, enabled: Boolean, onClick: () -> Unit) =
+private fun PrinterRow(d: ReceiptPrinter, enabled: Boolean, onClick: () -> Unit) =
     Panel(onClick = if (enabled) onClick else null) {
         Column(Modifier.padding(16.dp)) {
-            Text(printerName(d))
+            Text(d.name)
             Muted(stringResource(R.string.tap_to_choose))
         }
     }
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val licences = remember { context.assets.open("licences.txt").bufferedReader().use { it.readText() } }
+    val context = device()
+    val licences = remember { context.licences() }
     FormScreen(stringResource(R.string.about), onBack) {
-        Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
+        Text(stringResource(R.string.version, VERSION))
         Text(stringResource(R.string.about_text))
         Muted(stringResource(R.string.hindi_review))
         Section(stringResource(R.string.licences))

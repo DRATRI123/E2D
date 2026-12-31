@@ -1203,7 +1203,7 @@
     <string name="loading_business">ਕਾਰੋਬਾਰ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ</string>
     <string name="loading_text">ਐਪ ਖੁੱਲ੍ਹੀ ਰੱਖੋ। ਇੰਟਰਨੈੱਟ ਟੁੱਟੇ ਤਾਂ ਜਿੱਥੇ ਰੁਕਿਆ ਸੀ ਉੱਥੋਂ ਅੱਗੇ ਚੱਲੇਗਾ।</string>
     <string name="login_name">ਸਾਈਨ-ਇਨ ਨਾਮ</string>
-    <string name="login_name_help">3 ਤੋਂ 40 ਛੋਟੇ ਅੰਗਰੇਜ਼ੀ ਅੱਖਰ ਜਾਂ ਅੰਕ, ਜਿਵੇਂ ravi1</string>
+    <string name="login_name_help">3 ਤੋਂ 40 ਛੋਟੇ ਅੰਗਰੇਜ਼ੀ ਅੱਖਰ ਜਾਂ ਅੰਕ, ਜਿਵੇਂ ravi22</string>
     <string name="may_see">ਕੀ ਦੇਖ ਸਕਦੇ ਹਨ</string>
     <string name="my_sign_in">ਮੇਰਾ ਸਾਈਨ-ਇਨ</string>
     <string name="my_tasks">ਮੇਰੇ ਕੰਮ</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">ਉਸ ਸਮੇਂ ਦੇ ਖਾਤੇ ਲਾਕ ਹਨ।</string>
     <string name="why_removed">ਇਹ ਫ਼ੋਨ ਕਾਰੋਬਾਰ ਤੋਂ ਹਟਾਇਆ ਗਿਆ ਸੀ।</string>
     <string name="you">ਤੁਸੀਂ</string>
+    <string name="yes">ਹਾਂ</string>
+    <string name="no">ਨਹੀਂ</string>
 </resources>

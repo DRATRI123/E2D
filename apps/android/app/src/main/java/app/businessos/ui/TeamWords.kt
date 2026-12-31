@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.businessos.R
+import app.businessos.device.device
+import uniffi.bos_core.formatQuantity
 
 /** Names for the codes of the core: roles, rights, reasons, questions and what people did. */
 @Composable
@@ -102,6 +104,76 @@ fun questionText(kind: String): Pair<String, String> {
         else -> R.string.ask_other to R.string.ask_other_help
     }
     return stringResource(name) to stringResource(help)
+}
+
+/** The field of a record that two people changed, or null when its name would help nobody. */
+@Composable
+fun fieldName(field: String): String? {
+    @StringRes val name = when (field) {
+        "name" -> R.string.name
+        "name_alt" -> R.string.second_name
+        "phone" -> R.string.phone
+        "address" -> R.string.address
+        "city" -> R.string.city
+        "pin" -> R.string.pin
+        "state_code" -> R.string.state
+        "gstin" -> R.string.gstin
+        "pan" -> R.string.pan
+        "licence_no" -> R.string.party_licence
+        "credit_days" -> R.string.due_days
+        "credit_limit_paise" -> R.string.credit_limit
+        "price_list_id" -> R.string.price_list
+        "barcode" -> R.string.barcode
+        "hsn" -> R.string.hsn
+        "unit" -> R.string.unit
+        "tax_category_code" -> R.string.tax_table
+        "selling_price_e4" -> R.string.selling_price
+        "price_e4" -> R.string.price
+        "purchase_price_e4" -> R.string.purchase_price
+        "mrp_paise" -> R.string.mrp
+        "price_includes_tax" -> R.string.price_includes_gst
+        "low_stock_e3" -> R.string.low_stock_at
+        "sku" -> R.string.own_code
+        "category" -> R.string.category
+        "brand" -> R.string.brand
+        "manufacturer" -> R.string.maker
+        "description", "details" -> R.string.details
+        "percent_off_bp", "percent_bp" -> R.string.in_percent
+        "amount_paise" -> R.string.amount
+        "valid_from" -> R.string.from
+        "valid_to" -> R.string.valid_until
+        "title" -> R.string.what_to_do
+        "for_user" -> R.string.for_whom
+        "due_on" -> R.string.due_date
+        "code" -> R.string.coupon_code
+        "role", "custom_role_id" -> R.string.role
+        "branch_id" -> R.string.branch
+        "scope" -> R.string.may_see
+        "expires_on" -> R.string.expiry
+        "batch_no" -> R.string.batch_no
+        "limits_json" -> R.string.limits
+        "rights_json" -> R.string.rights
+        else -> return null
+    }
+    return stringResource(name)
+}
+
+/** A value of the database as people write it. */
+@Composable
+fun fieldValue(field: String, value: String): String {
+    val n = value.toLongOrNull()
+    return when {
+        value.isEmpty() || value == "null" -> stringResource(R.string.empty_value)
+        n != null && field.endsWith("_paise") -> rupees(n)
+        n != null && field.endsWith("_e4") -> price(n)
+        n != null && field.endsWith("_e3") -> formatQuantity(n)
+        n != null && field.endsWith("_bp") -> percent(n)
+        field == "price_includes_tax" -> stringResource(if (n == 1L) R.string.yes else R.string.no)
+        field == "role" -> roleName(value)
+        field == "scope" -> stringResource(if (value == "all") R.string.scope_all else if (value == "branch") R.string.scope_branch else R.string.scope_own)
+        field == "valid_from" || field == "valid_to" || field == "due_on" || field == "expires_on" -> day(value)
+        else -> value
+    }
 }
 
 /** "party.updated" in words: the kind of record and what happened to it. */

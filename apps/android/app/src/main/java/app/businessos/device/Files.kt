@@ -18,6 +18,8 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import app.businessos.ui.input
 import app.businessos.ui.plain
@@ -83,7 +85,9 @@ private fun <T> openPdf(file: File, block: (PdfRenderer) -> T): T =
     PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use(block)
 
 /** Pictures of the pages, for showing the bill inside the app. */
-fun pdfPages(file: File, width: Int): List<Bitmap> = openPdf(file) { pdf ->
+fun pdfPages(file: File, width: Int): List<ImageBitmap> = drawPages(file, width).map(Bitmap::asImageBitmap)
+
+private fun drawPages(file: File, width: Int): List<Bitmap> = openPdf(file) { pdf ->
     (0 until minOf(pdf.pageCount, 20)).map { i ->
         pdf.openPage(i).use { page ->
             // A very long receipt is drawn smaller instead of filling the memory.
@@ -98,7 +102,7 @@ fun pdfPages(file: File, width: Int): List<Bitmap> = openPdf(file) { pdf ->
 
 /** The pages below each other as one PNG. */
 fun pdfToPicture(file: File, to: File) {
-    val pages = pdfPages(file, 1080).take(5)
+    val pages = drawPages(file, 1080).take(5)
     val all = Bitmap.createBitmap(1080, pages.sumOf { it.height }, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(all)
     var y = 0f
@@ -136,10 +140,10 @@ fun printOnPaper(context: Context, file: File, title: String) {
     context.getSystemService(PrintManager::class.java).print(title, adapter, null)
 }
 
-fun qrPicture(text: String, size: Int): Bitmap {
+fun qrPicture(text: String, size: Int): ImageBitmap {
     val code = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
     val dots = IntArray(size * size) { if (code.get(it % size, it / size)) Color.BLACK else Color.WHITE }
-    return Bitmap.createBitmap(dots, size, size, Bitmap.Config.ARGB_8888)
+    return Bitmap.createBitmap(dots, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 private fun shrink(b: Bitmap, side: Int): Bitmap {
@@ -147,7 +151,8 @@ private fun shrink(b: Bitmap, side: Int): Bitmap {
     return if (k >= 1) b else Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true)
 }
 
-fun smallPicture(bytes: ByteArray, side: Int): Bitmap? = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { shrink(it, side) }
+fun smallPicture(bytes: ByteArray, side: Int): ImageBitmap? =
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { shrink(it, side).asImageBitmap() }
 
 /** Reads a picture that the user chose, made smaller. It carries no place or camera data. */
 private fun chosenPicture(context: Context, uri: Uri, side: Int): Bitmap {

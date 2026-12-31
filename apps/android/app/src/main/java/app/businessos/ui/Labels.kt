@@ -13,11 +13,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
+import app.businessos.device.language
 import uniffi.bos_core.LabelCount
 import uniffi.bos_core.LabelPaper
 import uniffi.bos_core.Product
@@ -34,7 +35,7 @@ private val PAPERS = listOf(
 @Composable
 fun LabelsScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val lang = language()
     val action = rememberAction()
     val rows = remember { mutableStateListOf<Wanted>() }

@@ -1,6 +1,6 @@
 package app.businessos
 
-import app.businessos.ui.BarcodeReader
+import app.businessos.device.BarcodeReader
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import org.junit.Assert.assertEquals

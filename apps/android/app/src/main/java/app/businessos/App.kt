@@ -1,15 +1,15 @@
 package app.businessos
 
-import android.app.Application
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.businessos.device.Device
 import app.businessos.device.databaseKey
 import app.businessos.device.exportFolder
 import app.businessos.device.saveToFolder
+import app.businessos.ui.Main
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,12 +23,6 @@ import uniffi.bos_core.Core
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.createDemo
 
-class App : Application() {
-    /** Only device tests replace it, to begin with an empty app. */
-    var state = AppState(this)
-        internal set
-}
-
 /** A file being made in the background. It goes away when the file is ready. */
 class Job(val name: String) {
     var error by mutableStateOf<Throwable?>(null)
@@ -37,7 +31,7 @@ class Job(val name: String) {
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 
 /** The open database and the few things all screens share. Business rules live in [Core]. */
-class AppState(private val app: Context) {
+class AppState(private val app: Device) {
     private var real: Core? = null
     private var core: Core? = null
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.CartLine
 import app.businessos.R
+import app.businessos.device.Scanner
 import kotlinx.coroutines.launch
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.Discount

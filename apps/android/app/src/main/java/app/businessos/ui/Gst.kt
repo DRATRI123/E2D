@@ -16,13 +16,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.CAN_SCAN
+import app.businessos.device.Scanner
+import app.businessos.device.device
 import app.businessos.device.exportFolder
+import app.businessos.device.language
 import java.io.File
 import java.time.LocalDate
 import uniffi.bos_core.Choice
@@ -159,7 +162,7 @@ fun GstPeriodScreen(from: String, to: String, onBack: () -> Unit, open: (String)
 /** What the portal would refuse, each with the document it is about. */
 @Composable
 fun Problems(rows: List<GstProblem>) {
-    val context = LocalContext.current
+    val context = device()
     Panel {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (p in rows) {
@@ -188,7 +191,7 @@ fun GstPapersScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
     val (papers, row, _) = (state as? Load.Ready)?.value ?: return FormScreen(title, onBack) { Loaded(state) {} }
     val app = LocalApp.current
     val action = rememberAction()
-    val context = LocalContext.current
+    val context = device()
     var problems by remember { mutableStateOf(listOf<GstProblem>()) }
     var writing by remember { mutableStateOf<GovernmentNumber?>(null) }
     var t by remember { mutableStateOf(papers.transport) }
@@ -290,7 +293,7 @@ private fun NumberDialog(id: String, old: GovernmentNumber, onClose: () -> Unit)
         DateField(stringResource(R.string.date), date, canClear = true) { date = it }
         if (irn) Field(qr, { qr = it }, stringResource(R.string.signed_qr), caps = KeyboardCapitalization.None, lines = 3, help = stringResource(R.string.signed_qr_help))
         else DateField(stringResource(R.string.valid_until), until, canClear = true) { until = it }
-        TextButton({ scanning = true }) { Text(stringResource(R.string.scan_code)) }
+        if (CAN_SCAN) TextButton({ scanning = true }) { Text(stringResource(R.string.scan_code)) }
         if (old.number.isNotEmpty()) SwitchRow(stringResource(R.string.cancelled_on_portal), cancelled) { cancelled = it }
     }
 }

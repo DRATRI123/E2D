@@ -1,5 +1,6 @@
 package app.businessos
 
+import android.app.Application
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
@@ -13,6 +14,12 @@ import app.businessos.ui.LocalApp
 
 /** Lock again when the app was away for longer than this. */
 private const val AWAY_MS = 60_000L
+
+class App : Application() {
+    /** Only device tests replace it, to begin with an empty app. */
+    var state = AppState(this)
+        internal set
+}
 
 class MainActivity : AppCompatActivity() {
     private val state get() = (application as App).state

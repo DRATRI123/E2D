@@ -1203,7 +1203,7 @@
     <string name="loading_business">ವ್ಯವಹಾರ ಲೋಡ್ ಆಗುತ್ತಿದೆ</string>
     <string name="loading_text">ಆ್ಯಪ್ ತೆರೆದಿಡಿ. ಇಂಟರ್ನೆಟ್ ನಿಂತರೆ, ನಿಂತ ಜಾಗದಿಂದಲೇ ಮುಂದುವರಿಯುತ್ತದೆ.</string>
     <string name="login_name">ಸೈನ್-ಇನ್ ಹೆಸರು</string>
-    <string name="login_name_help">3 ರಿಂದ 40 ಸಣ್ಣ ಇಂಗ್ಲಿಷ್ ಅಕ್ಷರಗಳು ಅಥವಾ ಅಂಕಿಗಳು, ಉದಾಹರಣೆಗೆ ravi1</string>
+    <string name="login_name_help">3 ರಿಂದ 40 ಸಣ್ಣ ಇಂಗ್ಲಿಷ್ ಅಕ್ಷರಗಳು ಅಥವಾ ಅಂಕಿಗಳು, ಉದಾಹರಣೆಗೆ ravi22</string>
     <string name="may_see">ಏನು ನೋಡಬಹುದು</string>
     <string name="my_sign_in">ನನ್ನ ಸೈನ್-ಇನ್</string>
     <string name="my_tasks">ನನ್ನ ಕೆಲಸಗಳು</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">ಆ ಸಮಯದ ಲೆಕ್ಕ ಲಾಕ್ ಆಗಿದೆ.</string>
     <string name="why_removed">ಈ ಫೋನ್ ಅನ್ನು ವ್ಯವಹಾರದಿಂದ ತೆಗೆಯಲಾಗಿದೆ.</string>
     <string name="you">ನೀವು</string>
+    <string name="yes">ಹೌದು</string>
+    <string name="no">ಇಲ್ಲ</string>
 </resources>

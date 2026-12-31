@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
 import uniffi.bos_core.ActivityRow
 import uniffi.bos_core.Choice
 import uniffi.bos_core.PersonRow
@@ -120,7 +121,7 @@ private fun TaskForm(old: Task, people: List<PersonRow>, onClose: () -> Unit) {
     val app = LocalApp.current
     var t by remember { mutableStateOf(old) }
     val anyone = stringResource(R.string.anyone)
-    Ask(stringResource(R.string.task), stringResource(R.string.save), onClose, t, t.title.isNotBlank(), onYes = { app.write { saveTask(t) } }) {
+    Ask(stringResource(R.string.task), stringResource(R.string.save), onClose, t, t.title.isNotBlank(), onYes = { app.write { saveTask(if (t.id.isEmpty()) t.copy(id = newId()) else t) } }) {
         Field(t.title, { t = t.copy(title = it) }, stringResource(R.string.what_to_do), caps = KeyboardCapitalization.Sentences)
         Field(t.details, { t = t.copy(details = it) }, stringResource(R.string.notes), caps = KeyboardCapitalization.Sentences, lines = 3)
         PickField(stringResource(R.string.for_whom), listOf(Choice("", anyone, anyone)) + people.map { Choice(it.person.id, it.person.name, it.person.name) }, t.forUser.orEmpty()) {

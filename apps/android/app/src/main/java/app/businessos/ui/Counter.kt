@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,11 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -45,9 +43,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
 import app.businessos.Reasons
+import app.businessos.device.Scanner
+import app.businessos.device.dayAndTime
+import app.businessos.device.device
 import app.businessos.device.openDrawer
-import android.text.format.DateFormat
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.BillPreview
@@ -115,7 +114,7 @@ fun CounterScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 typed, { typed = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
                 label = { Text(stringResource(R.string.scan_or_type)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { enter(typed) }),
-                trailingIcon = { IconButton({ scanning = true }) { Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode)) } },
+                trailingIcon = { ScanButton { scanning = true } },
             )
             if (unknown.isNotEmpty()) Text(stringResource(R.string.unknown_code, unknown), Modifier.padding(16.dp), MaterialTheme.colorScheme.error)
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,7 +210,7 @@ private fun TakeMoney(p: BillPreview, action: Action, onClose: () -> Unit, onSol
 @Composable
 private fun SoldDialog(s: Sold, open: (String) -> Unit, onClose: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val printer by rememberLoad { read { setting("printer").orEmpty() } }
     val address = (printer as? Load.Ready)?.value.orEmpty()
@@ -240,12 +239,12 @@ private fun SoldDialog(s: Sold, open: (String) -> Unit, onClose: () -> Unit) {
 @Composable
 fun ShiftsScreen(onBack: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val state by rememberLoad { read { openShift() to shifts(60u) } }
     var closing by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     val now = (state as? Load.Ready)?.value?.first
-    fun at(ms: Long) = Date(ms).let { DateFormat.getDateFormat(context).format(it) + " " + DateFormat.getTimeFormat(context).format(it) }
+    fun at(ms: Long) = context.dayAndTime(ms)
     Screen(stringResource(R.string.shifts), onBack) { pad ->
         LazyColumn(Modifier.padding(pad)) {
             item {

@@ -90,7 +90,7 @@ class PaperAndBackupTest {
         val link = "upi://pay?pa=shop@bank&pn=Test%20Shop&am=105.00&cu=INR&tn=26-27%2F1"
         val b = qrPicture(link, 640)
         val dots = IntArray(b.width * b.height)
-        b.getPixels(dots, 0, b.width, 0, 0, b.width, b.height)
+        b.readPixels(dots)
         val read = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(b.width, b.height, dots))))
         assertEquals(link, read.text)
     }

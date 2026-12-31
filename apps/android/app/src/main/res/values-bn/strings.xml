@@ -1203,7 +1203,7 @@
     <string name="loading_business">ব্যবসা লোড হচ্ছে</string>
     <string name="loading_text">অ্যাপ খোলা রাখুন। ইন্টারনেট কেটে গেলে যেখানে থেমেছিল সেখান থেকেই চলবে।</string>
     <string name="login_name">সাইন-ইন নাম</string>
-    <string name="login_name_help">3 থেকে 40টি ছোট ইংরেজি অক্ষর বা সংখ্যা, যেমন ravi1</string>
+    <string name="login_name_help">3 থেকে 40টি ছোট ইংরেজি অক্ষর বা সংখ্যা, যেমন ravi22</string>
     <string name="may_see">কী দেখতে পারেন</string>
     <string name="my_sign_in">আমার সাইন-ইন</string>
     <string name="my_tasks">আমার কাজ</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">সেই সময়ের হিসাব লক করা আছে।</string>
     <string name="why_removed">এই ফোনটি ব্যবসা থেকে সরানো হয়েছিল।</string>
     <string name="you">আপনি</string>
+    <string name="yes">হ্যাঁ</string>
+    <string name="no">না</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
 import uniffi.bos_core.HeldChange
 import uniffi.bos_core.QuestionRow
 import uniffi.bos_core.RefusedRow
@@ -83,6 +84,8 @@ private fun Question(q: QuestionRow, action: Action, open: (String) -> Unit, onA
         "parties" -> "party/${q.entityId}"
         "products" -> "product/${q.entityId}"
         "payments" -> "payment/${q.entityId}"
+        "custom_roles" -> "role/${q.entityId}"
+        "users" -> "person/${q.entityId}"
         else -> null
     }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -92,8 +95,12 @@ private fun Question(q: QuestionRow, action: Action, open: (String) -> Unit, onA
         Text(help)
         val two = q.kind == "two_values" || q.kind == "server_kept"
         if (two) {
-            AmountRow(stringResource(R.string.value_now), shown(q.kept))
-            AmountRow(stringResource(R.string.value_other), shown(q.other))
+            fieldName(q.field)?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+            // Lists of rights and limits are too long for a line. The record shows them.
+            if (!q.field.endsWith("_json")) {
+                AmountRow(stringResource(R.string.value_now), fieldValue(q.field, q.kept))
+                AmountRow(stringResource(R.string.value_other), fieldValue(q.field, q.other))
+            }
         }
         if (place != null) TextButton({ open(place) }) { Text(stringResource(R.string.open_record)) }
         if (two) {
@@ -102,9 +109,6 @@ private fun Question(q: QuestionRow, action: Action, open: (String) -> Unit, onA
         } else SecondButton(stringResource(R.string.sorted_out), Modifier.fillMaxWidth(), !action.busy) { onAnswer(false) }
     }
 }
-
-@Composable
-private fun shown(value: String) = value.ifEmpty { stringResource(R.string.empty_value) }
 
 /** Work of removed phones, and work that a person had no right to do. The owner decides. */
 @Composable

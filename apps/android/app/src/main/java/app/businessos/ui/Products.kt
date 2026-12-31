@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.Scanner
 import uniffi.bos_core.Choice
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.Product

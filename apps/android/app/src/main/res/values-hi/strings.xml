@@ -1203,7 +1203,7 @@
     <string name="loading_business">व्यवसाय लोड हो रहा है</string>
     <string name="loading_text">ऐप खुला रखें। इंटरनेट टूटे तो जहाँ रुका था वहीं से आगे चलेगा।</string>
     <string name="login_name">साइन-इन नाम</string>
-    <string name="login_name_help">3 से 40 छोटे अंग्रेज़ी अक्षर या अंक, जैसे ravi1</string>
+    <string name="login_name_help">3 से 40 छोटे अंग्रेज़ी अक्षर या अंक, जैसे ravi22</string>
     <string name="may_see">क्या देख सकते हैं</string>
     <string name="my_sign_in">मेरा साइन-इन</string>
     <string name="my_tasks">मेरे काम</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">उस समय के खाते लॉक हैं।</string>
     <string name="why_removed">यह फ़ोन व्यवसाय से हटाया गया था।</string>
     <string name="you">आप</string>
+    <string name="yes">हाँ</string>
+    <string name="no">नहीं</string>
 </resources>

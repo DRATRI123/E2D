@@ -1,10 +1,5 @@
 package app.businessos.ui
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,9 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,9 +36,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
+import app.businessos.device.language
+import app.businessos.device.rememberPicturePicker
 import app.businessos.device.smallPicture
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.BillFilter
 import uniffi.bos_core.Choice
@@ -168,22 +163,22 @@ private fun ColourDot(hex: String, name: String, selected: Boolean, onClick: () 
 @Composable
 private fun PictureField(key: String, name: String, onKey: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     val state by rememberLoad(key) { if (key.isEmpty()) null else read { picture(key) }?.let { smallPicture(it, 400) } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) action.run {
+    val pick = rememberPicturePicker { uri ->
+        action.run {
             val small = withContext(Dispatchers.IO) { smallPicture(context, uri, 800) }
             onKey(app.read { savePicture(small) })
         }
     }
     (state as? Load.Ready)?.value?.let {
-        Image(it.asImageBitmap(), name, Modifier.height(72.dp).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
+        Image(it, name, Modifier.height(72.dp).background(Color.White).padding(4.dp), contentScale = ContentScale.Fit)
     }
     ErrorBox(action.error)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SecondButton(stringResource(R.string.choose_picture), enabled = !action.busy) {
-            action.run { pick.launch(PickVisualMediaRequest(ImageOnly)) }
+            action.run { pick() }
         }
         if (key.isNotEmpty()) TextButton({ onKey("") }) { Text(stringResource(R.string.remove)) }
     }

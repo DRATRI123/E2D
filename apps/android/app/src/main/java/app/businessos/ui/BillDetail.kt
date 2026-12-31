@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
+import app.businessos.device.language
 import app.businessos.device.shareText
 import java.io.File
 import uniffi.bos_core.BillDetail
@@ -65,7 +66,7 @@ fun BillScreen(id: String, isNew: Boolean, onBack: () -> Unit, open: (String) ->
 @Composable
 private fun BillContent(b: BillDetail, isNew: Boolean, open: (String) -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     var doing by remember { mutableStateOf(Doing.Nothing) }
     val row = b.row

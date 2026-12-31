@@ -1,6 +1,5 @@
 package app.businessos.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.OnBack
 import kotlinx.coroutines.launch
 import uniffi.bos_core.BillInput
 import uniffi.bos_core.ChargeLine
@@ -45,7 +45,7 @@ private fun dateLabel(type: DocType) =
 
 @Composable
 fun BillOptions(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+    OnBack(onBack = onBack)
     val app = LocalApp.current
     val cart = app.cart
     val scope = rememberCoroutineScope()

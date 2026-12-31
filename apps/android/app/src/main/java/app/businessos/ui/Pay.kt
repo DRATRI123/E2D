@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import app.businessos.AppState
 import app.businessos.R
+import app.businessos.device.language
 import uniffi.bos_core.Choice
 import uniffi.bos_core.PaymentInput
 

@@ -73,8 +73,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,20 +88,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.CAN_SCAN
+import app.businessos.device.device
+import app.businessos.device.language
 import java.time.LocalDate
+import uniffi.bos_core.label
 import uniffi.bos_core.Choice
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.DocType
 import uniffi.bos_core.formatMoney
 import uniffi.bos_core.formatQuantity
-import uniffi.bos_core.label
 
 fun rupees(paise: Long): String = "₹\u00A0" + formatMoney(paise)
 
 fun quantity(e3: Long, unit: String): String = formatQuantity(e3) + "\u00A0" + unit
-
-@Composable
-fun language(): String = LocalConfiguration.current.locales[0].language
 
 @Composable
 fun Choice.label(): String = if (language() == "hi") nameHi else nameEn
@@ -276,14 +274,18 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
                 query.isNotEmpty() -> IconButton({ onChange("") }) {
                     Icon(Icons.Filled.Clear, stringResource(R.string.clear))
                 }
-                onScan != null -> IconButton(onScan) {
-                    Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode))
-                }
+                onScan != null -> ScanButton(onScan)
             }
         },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
     )
+}
+
+/** Without a camera there is no button. A scanner on a cable types into the field by itself. */
+@Composable
+fun ScanButton(onScan: () -> Unit) {
+    if (CAN_SCAN) IconButton(onScan) { Icon(painterResource(R.drawable.ic_scan), stringResource(R.string.scan_barcode)) }
 }
 
 @Composable
@@ -337,7 +339,7 @@ fun StatusChip(text: String, tone: Tone) {
 @Composable
 fun ErrorBox(error: Throwable?, modifier: Modifier = Modifier) {
     if (error == null) return
-    val text = errorText(LocalContext.current, error)
+    val text = errorText(device(), error)
     Surface(
         modifier.fillMaxWidth().testTag("error").semantics { liveRegion = LiveRegionMode.Assertive },
         color = MaterialTheme.colorScheme.errorContainer,

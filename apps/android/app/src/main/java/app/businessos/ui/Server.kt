@@ -1,9 +1,6 @@
 package app.businessos.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,18 +23,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.CAN_SCAN
+import app.businessos.device.Scanner
 import app.businessos.device.backupName
 import app.businessos.device.copyChecked
+import app.businessos.device.device
+import app.businessos.device.deviceName
 import app.businessos.device.qrPicture
+import app.businessos.device.rememberSavePlace
 import java.io.File
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.LinkState
 import uniffi.bos_core.StoredBackup
@@ -176,7 +175,7 @@ fun QrDialog(title: String, code: String, text: String, onClose: () -> Unit) = A
     title = { Text(title) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            val picture = remember(code) { qrPicture(code, 700).asImageBitmap() }
+            val picture = remember(code) { qrPicture(code, 700) }
             Image(picture, title, Modifier.fillMaxWidth())
             Text(text)
             SelectionContainer { Muted(code) }
@@ -199,7 +198,7 @@ fun ConnectScreen(joining: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     var two by remember { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
-    val phone = Build.MODEL
+    val phone = deviceName
     val code = remember(text) { readJoinCode(text) }
     // A new person chooses a password. Somebody who only adds a phone types the one that exists.
     val known = joining && code.code.isEmpty()
@@ -222,7 +221,7 @@ fun ConnectScreen(joining: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     }) {
         Text(stringResource(if (joining) R.string.join_text else R.string.connect_text))
         Field(text, { text = it }, stringResource(R.string.join_code), caps = KeyboardCapitalization.None, lines = 3, help = stringResource(R.string.join_code_help))
-        SecondButton(stringResource(R.string.scan_code)) { scanning = true }
+        if (CAN_SCAN) SecondButton(stringResource(R.string.scan_code)) { scanning = true }
         if (code.address.isNotEmpty()) Muted(stringResource(R.string.server) + ": " + code.address)
         LoginField(name) { name = it }
         Secret(one, { one = it }, stringResource(R.string.password))
@@ -271,12 +270,12 @@ private fun SetAside(onClose: () -> Unit) {
 @Composable
 fun ServerBackupsScreen(onBack: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val action = rememberAction()
     var chosen by remember { mutableStateOf<StoredBackup?>(null) }
     var done by remember { mutableStateOf(false) }
     val state by rememberLoad { read { storedBackups() to serverSpace() } }
-    val place = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { to ->
+    val place = rememberSavePlace { to ->
         val b = chosen
         if (to != null && b != null) action.run {
             val file = File(context.cacheDir, "server.bosbackup")
@@ -302,7 +301,7 @@ fun ServerBackupsScreen(onBack: () -> Unit) {
                 for (b in rows) Panel(onClick = {
                     chosen = b
                     done = false
-                    place.launch(backupName(b.madeMs))
+                    place(backupName(b.madeMs))
                 }) {
                     Column(Modifier.padding(16.dp)) {
                         Text(time(b.madeMs))

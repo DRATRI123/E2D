@@ -1,7 +1,5 @@
 package app.businessos.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,14 +24,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.device
+import app.businessos.device.language
 import app.businessos.device.readPicked
+import app.businessos.device.rememberFilePicker
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.AccountRow
 import uniffi.bos_core.BookEntry
@@ -49,7 +48,7 @@ private const val MAX_BANK_FILE = 10 * 1024 * 1024
 @Composable
 fun BankMatchScreen(onBack: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val lang = language()
     val action = rememberAction()
     val state by rememberLoad(lang) { read { accounts(lang).filter { it.money && it.code != "1000" && it.code != "1040" } } }
@@ -64,8 +63,8 @@ fun BankMatchScreen(onBack: () -> Unit) {
     val lines by rememberLoad(account, open) { if (account.isEmpty()) null else read {
         Triple(bankState(account), statementLines(account, open, 300u), if (open) openEntries(account, 200u) else emptyList())
     } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) action.run {
+    val pick = rememberFilePicker { uri ->
+        action.run {
             val t = withContext(Dispatchers.IO) { ImportTable.read(readPicked(context, uri, MAX_BANK_FILE)) }
             result = app.read { importStatement(account, t, false) }
             file = t
@@ -79,7 +78,7 @@ fun BankMatchScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Loaded(state) { Chips(accounts.map { it.id to it.name }, account) { chosen = it } }
                     Muted(stringResource(R.string.bank_matching_long))
-                    SecondButton(stringResource(R.string.read_bank_file), enabled = !action.busy && account.isNotEmpty()) { action.run { pick.launch(arrayOf("*/*")) } }
+                    SecondButton(stringResource(R.string.read_bank_file), enabled = !action.busy && account.isNotEmpty()) { action.run { pick() } }
                     ErrorBox(action.error)
                     (lines as? Load.Ready)?.value?.first?.let { s ->
                         AmountRow(stringResource(R.string.balance_in_books), rupees(s.bookBalance), strong = true)

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.Scanner
 import uniffi.bos_core.BatchRow
 import uniffi.bos_core.Choice
 import uniffi.bos_core.CountLine

@@ -108,6 +108,8 @@ pub(crate) fn clean_phone(s: &str) -> Result<String> {
     }
 }
 
+/// Who works on this phone, and where. Without a server that is the first owner; the clock may have
+/// been wrong, so the order of the ids says nothing.
 pub(crate) fn load_context(conn: &Connection) -> Result<Option<Context>> {
     let linked = is_linked(conn)?;
     // A half-loaded copy is not a business to work with.
@@ -128,7 +130,8 @@ pub(crate) fn load_context(conn: &Connection) -> Result<Option<Context>> {
              JOIN warehouses w ON w.branch_id = b.id
              JOIN users u ON u.org_id = o.id
              ORDER BY u.id IS NOT (SELECT value FROM sync_state WHERE key='user'),
-                      w.id IS NOT (SELECT value FROM local_settings WHERE key='warehouse_id'), w.id, u.id LIMIT 1",
+                      w.id IS NOT (SELECT value FROM local_settings WHERE key='warehouse_id'), w.id,
+                      u.role <> 'owner', u.rowid LIMIT 1",
             [],
             |r| {
                 Ok(Context {

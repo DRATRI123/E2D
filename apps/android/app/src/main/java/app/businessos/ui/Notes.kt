@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.language
 import uniffi.bos_core.DocType
 import uniffi.bos_core.NoteInput
 import uniffi.bos_core.NoteKind

@@ -1203,7 +1203,7 @@
     <string name="loading_business">வணிகம் ஏற்றப்படுகிறது</string>
     <string name="loading_text">ஆப்பைத் திறந்தே வையுங்கள். இணையம் நின்றால், நின்ற இடத்திலிருந்து தொடரும்.</string>
     <string name="login_name">உள்நுழைவுப் பெயர்</string>
-    <string name="login_name_help">3 முதல் 40 சிறிய ஆங்கில எழுத்துகள் அல்லது எண்கள், உதாரணம் ravi1</string>
+    <string name="login_name_help">3 முதல் 40 சிறிய ஆங்கில எழுத்துகள் அல்லது எண்கள், உதாரணம் ravi22</string>
     <string name="may_see">எதைப் பார்க்கலாம்</string>
     <string name="my_sign_in">என் உள்நுழைவு</string>
     <string name="my_tasks">என் வேலைகள்</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">அந்தக் காலக் கணக்குகள் பூட்டப்பட்டுள்ளன.</string>
     <string name="why_removed">இந்த போன் வணிகத்திலிருந்து நீக்கப்பட்டது.</string>
     <string name="you">நீங்கள்</string>
+    <string name="yes">ஆம்</string>
+    <string name="no">இல்லை</string>
 </resources>

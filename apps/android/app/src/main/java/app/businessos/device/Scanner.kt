@@ -1,4 +1,4 @@
-package app.businessos.ui
+package app.businessos.device
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.businessos.R
+import app.businessos.ui.Muted
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
@@ -39,6 +40,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
 
 /** Reads one barcode with the camera. Typing the number always works too. */
 @Composable

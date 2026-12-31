@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import app.businessos.device.language
 import kotlin.math.abs
 import uniffi.bos_core.AccountRow
 import uniffi.bos_core.Choice

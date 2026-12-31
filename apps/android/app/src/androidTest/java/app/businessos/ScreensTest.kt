@@ -61,7 +61,7 @@ class ScreensTest {
             ui.activity.setContent {
                 nav = rememberNavController()
                 val base = LocalContext.current
-                val config = Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(option("lang", "en"))) }
+                val config = Configuration(LocalConfiguration.current).apply { setLocale(Locale.forLanguageTag(option("lang", "en"))) }
                 // Views need the activity itself. Only its words change.
                 val words = object : ContextWrapper(base) {
                     private val inner = base.createConfigurationContext(config)
@@ -108,11 +108,11 @@ class ScreensTest {
         setListPrices(list, tablets, listOf(uniffi.bos_core.ListPrice(tablets, "", "", 0, 28_000)))
         val count = newId().also { startCount(it, "Shelf 1") }
         saveWarehouse(newId(), "Godown")
-        savePerson(Person("", "Ravi", "9876543210", "cashier", null, "all", branches().first().id))
+        savePerson(Person(newId(), "Ravi", "9876543210", "cashier", null, "all", branches().first().id))
         val person = people().first { it.person.name == "Ravi" }.person.id
-        saveCustomRole(CustomRole("", "Evening cashier", listOf("sell", "receive_money"), Limits(500, 50_000, null)))
+        saveCustomRole(CustomRole(newId(), "Evening cashier", listOf("sell", "receive_money"), Limits(500, 50_000, null)))
         val role = customRoles().first().id
-        saveTask(Task("", "Order Triphala", "Two boxes", person, today()))
+        saveTask(Task(newId(), "Order Triphala", "Two boxes", person, today()))
         setTarget(null, today().take(7), 5_00_000_00)
         markAttendance(person, today(), "present", "")
         val month = LocalDate.parse(today()).withDayOfMonth(1)

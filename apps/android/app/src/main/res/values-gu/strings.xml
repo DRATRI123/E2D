@@ -1203,7 +1203,7 @@
     <string name="loading_business">વ્યવસાય લોડ થાય છે</string>
     <string name="loading_text">ઍપ ખુલ્લી રાખો. ઇન્ટરનેટ તૂટે તો જ્યાં અટક્યું હતું ત્યાંથી આગળ ચાલશે.</string>
     <string name="login_name">સાઇન-ઇન નામ</string>
-    <string name="login_name_help">3 થી 40 નાના અંગ્રેજી અક્ષર કે અંક, જેમ કે ravi1</string>
+    <string name="login_name_help">3 થી 40 નાના અંગ્રેજી અક્ષર કે અંક, જેમ કે ravi22</string>
     <string name="may_see">શું જોઈ શકે</string>
     <string name="my_sign_in">મારું સાઇન-ઇન</string>
     <string name="my_tasks">મારાં કામ</string>
@@ -1352,4 +1352,6 @@
     <string name="why_period_locked">તે સમયના હિસાબ લૉક છે.</string>
     <string name="why_removed">આ ફોન વ્યવસાયમાંથી કાઢી નખાયો હતો.</string>
     <string name="you">તમે</string>
+    <string name="yes">હા</string>
+    <string name="no">ના</string>
 </resources>

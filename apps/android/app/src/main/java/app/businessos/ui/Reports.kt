@@ -1,9 +1,5 @@
 package app.businessos.ui
 
-import android.content.Context
-import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.getOrNull
@@ -48,14 +43,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.businessos.AppState
 import app.businessos.R
+import app.businessos.device.Device
 import app.businessos.device.copyChecked
+import app.businessos.device.dayAndTime
+import app.businessos.device.device
 import app.businessos.device.exportFolder
+import app.businessos.device.language
+import app.businessos.device.rememberSavePlace
 import app.businessos.device.shareFile
 import java.io.File
 import java.time.LocalDate
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.ReportQuery
 import uniffi.bos_core.ReportView
@@ -74,7 +72,7 @@ fun ReportsScreen(onBack: () -> Unit, open: (String) -> Unit) {
 }
 
 /** Date and time for file names and for the line "made on". */
-fun nowText(context: Context): String = Date().let { DateFormat.getDateFormat(context).format(it) + " " + DateFormat.getTimeFormat(context).format(it) }
+fun nowText(context: Device): String = context.dayAndTime(System.currentTimeMillis())
 
 private fun period(code: String, today: LocalDate): Pair<LocalDate, LocalDate> = when (code) {
     "today" -> today to today
@@ -187,7 +185,7 @@ private fun Cells(cells: List<String>, r: ReportView, widths: List<Dp>, style: T
 
 @Composable
 private fun ExportDialog(app: AppState, title: String, query: ReportQuery, lang: String, onClose: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
+    val context = device()
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.export)) },
@@ -211,14 +209,14 @@ private fun ExportDialog(app: AppState, title: String, query: ReportQuery, lang:
 @Composable
 fun DownloadsScreen(onBack: () -> Unit) {
     val app = LocalApp.current
-    val context = LocalContext.current
+    val context = device()
     val lang = language()
     val action = rememberAction()
     val files by rememberLoad {
         withContext(Dispatchers.IO) { exportFolder(context, demo).listFiles(File::isFile).orEmpty().sortedByDescending { it.lastModified() } }
     }
     var chosen by remember { mutableStateOf<File?>(null) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val save = rememberSavePlace { uri ->
         val file = chosen
         if (uri != null && file != null) action.run { copyChecked(context, file, uri) }
         chosen = null
@@ -267,7 +265,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                     MenuRow(stringResource(R.string.save_on_phone)) {
                         chosen = f
                         asking = null
-                        action.run { save.launch(f.name) }
+                        action.run { save(f.name) }
                     }
                     MenuRow(stringResource(R.string.delete_file)) {
                         asking = null

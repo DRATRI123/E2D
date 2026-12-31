@@ -206,6 +206,15 @@ async fn forged_changes_reach_no_other_business() {
         .unwrap()
         .remove(0);
     assert_eq!(ack.outcome, Outcome::Accepted, "{ack:?}");
+    // A record without an id would swallow the next one without an id.
+    let nameless =
+        json!({"id": "", "org_id": ids_b.org, "name": "Nobody", "created_ms": 1, "updated_ms": 1});
+    let e = event(&b, 41, vec![add("parties", "", nameless)]);
+    let ack = server.pg.push(&who, &[e]).await.unwrap().remove(0);
+    assert_eq!(
+        (ack.outcome, ack.reason.as_str()),
+        (Outcome::Refused, "bad_format")
+    );
     // In the name of a person or device of the other business.
     for (n, change) in ["user", "device"].iter().enumerate() {
         let mut e = event(&b, 50 + n as u32, vec![]);

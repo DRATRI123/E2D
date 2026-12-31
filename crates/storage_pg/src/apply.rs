@@ -223,7 +223,8 @@ impl Change<'_> {
             };
             let whole =
                 t.key.iter().all(|k| op.key.contains_key(*k)) && op.key.len() == t.key.len();
-            if !whole || (op.old.is_none() && op.new.is_none()) {
+            let nameless = op.key.get("id").is_some_and(|id| id == "");
+            if !whole || nameless || (op.old.is_none() && op.new.is_none()) {
                 return refuse("bad_format", t.name);
             }
             self.db.check(t, &op.key)?;
