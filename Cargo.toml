@@ -41,7 +41,14 @@ tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "s
 tokio-postgres = { version = "0.7.19", features = ["with-serde_json-1"] }
 deadpool-postgres = "0.15.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
-tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip", "decompression-gzip", "limit", "timeout"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip", "decompression-gzip", "timeout"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+# Client
+flate2 = "1.2.0"
+bos-client = { path = "crates/client" }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 
 [profile.release]
 opt-level = "z"

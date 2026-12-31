@@ -87,6 +87,9 @@ pub struct Event {
     pub entity_id: String,
     #[serde(default)]
     pub reason: String,
+    /// The device did not know what the goods cost. The server works it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blind: bool,
     pub ops: Vec<Op>,
 }
 

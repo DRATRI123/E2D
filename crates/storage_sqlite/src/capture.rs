@@ -2,7 +2,7 @@
 //! case can forget a row. The rows become one event for the server and show which rights are needed.
 use crate::db::Action;
 use crate::{Error, Result};
-use bos_sync::access::{COST_CODES, DocumentFact, Facts, Need, PaymentFact, covered, needs};
+use bos_sync::access::{COST_CODES, DocumentFact, Facts, Need, PaymentFact, Right, covered, needs};
 use bos_sync::tables::{TABLES, Table, order, table};
 use bos_sync::{Event, Op, Row, SCHEMA};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
@@ -35,6 +35,20 @@ fn key_of(prefix: &str, t: &Table) -> String {
 pub(crate) fn is_linked(conn: &Connection) -> Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM sync_state WHERE key='linked')";
     Ok(conn.query_row(sql, [], |r| r.get(0))?)
+}
+
+/// Ends the connection with the server in a copy of the data. Only its address stays, so the app
+/// can offer to sign in again.
+pub(crate) fn unlink(conn: &Connection) -> Result<()> {
+    if is_linked(conn)? {
+        conn.execute_batch(
+            "BEGIN;
+             DELETE FROM sync_outbox; DELETE FROM sync_inbox; DELETE FROM sync_shadow;
+             DELETE FROM sync_state WHERE key<>'server';
+             COMMIT;",
+        )?;
+    }
+    Ok(())
 }
 
 /// Starts recording on this connection when the business is on a server.
@@ -200,12 +214,35 @@ impl Action<'_> {
             .borrow()
             .clone()
             .unwrap_or_else(|| (ops[0].table.clone(), ops[0].id(), String::new()));
-        let missing: Vec<Need> = needs(&ops, &facts(&self.tx, &ops)?)
-            .into_iter()
+        let mut missing: Vec<Need> = vec![];
+        let all = needs(&ops, &facts(&self.tx, &ops)?).into_iter();
+        for n in all
+            .chain(self.extra.take())
             .filter(|n| !self.ctx.access.covers(n))
-            .collect();
+        {
+            let same =
+                |m: &&mut Need| m.right == n.right && m.what == n.what && m.entity == n.entity;
+            match missing.iter_mut().find(same) {
+                Some(m) => m.amount = m.amount.max(n.amount),
+                None => missing.push(n),
+            }
+        }
         if !missing.is_empty() {
-            self.use_approval(&entity, &missing)?;
+            // The bill, payment, person or product itself: its id is the same at the next try.
+            let lasting = missing.iter().map(|n| &n.entity).find(|id| {
+                ops.iter().any(|o| {
+                    matches!(
+                        o.table.as_str(),
+                        "documents"
+                            | "document_status"
+                            | "payments"
+                            | "payment_status"
+                            | "parties"
+                            | "products"
+                    ) && o.id() == **id
+                })
+            });
+            self.use_approval(lasting.unwrap_or(&entity), &missing)?;
             ops.extend(take(&self.tx)?);
         }
         let event = Event {
@@ -218,6 +255,7 @@ impl Action<'_> {
             kind,
             entity_id: entity,
             reason,
+            blind: !self.ctx.access.has(Right::SeeCost),
             ops,
         };
         self.tx.execute(
@@ -225,6 +263,16 @@ impl Action<'_> {
             params![event.id, serde_json::to_string(&event)?],
         )?;
         Ok(())
+    }
+
+    /// A right that the changed rows do not show, such as a price below the usual one.
+    pub(crate) fn require(&self, right: Right, what: &'static str, entity: &str, amount: i64) {
+        self.extra.borrow_mut().push(Need {
+            right,
+            what,
+            entity: entity.into(),
+            amount,
+        });
     }
 
     /// Uses up an approval that covers everything that is missing.

@@ -56,6 +56,13 @@ async fn together(seed: u64, costing: Costing, rounds: usize) {
                 let aside: Option<String> = d.w.x.raw().query_row(sql, [], |r| r.get(0)).unwrap();
                 assert_eq!((info.waiting, info.refused), (0, 0), "{info:?} {aside:?}");
             }
+            // One of them forgets everything and loads it again, with its own changes. It goes on
+            // working with that copy.
+            let d = &mut all[(round / 5) % 3];
+            let before = d.dump();
+            d.w.x.s.load_again().unwrap();
+            d.pull(&server).await;
+            compare(&before, &d.dump(), &[]);
             let first = all[0].dump();
             for d in &all[1..] {
                 compare(&first, &d.dump(), &[]);
@@ -83,67 +90,6 @@ async fn together(seed: u64, costing: Costing, rounds: usize) {
         .query_row(numbers, [], |r| r.get(0))
         .unwrap();
     assert_eq!(double, 0);
-}
-
-/// The server's tables hold the same rows as a device that may see everything.
-async fn same_on_server(server: &Server, d: &Device) {
-    let (raw, own) = (server.raw().await, d.w.x.raw());
-    raw.batch_execute("SET ROLE bos_app").await.unwrap();
-    let org = session(&d.w.x).org;
-    raw.execute("SELECT set_config('app.org_id',$1,false)", &[&org])
-        .await
-        .unwrap();
-    let mut names: Vec<(&str, Vec<&str>)> = bos_sync::tables::TABLES
-        .iter()
-        .map(|t| {
-            (
-                t.name,
-                t.derived
-                    .iter()
-                    .copied()
-                    .filter(|c| !c.ends_with("_paise"))
-                    .collect(),
-            )
-        })
-        .collect();
-    names.extend([("stock_balances", vec![]), ("batch_balances", vec![])]);
-    for (table, skip) in names {
-        let mut st = own
-            .prepare("SELECT name FROM pragma_table_xinfo(?1)")
-            .unwrap();
-        let all: Vec<String> = st
-            .query_map([table], |r| r.get(0))
-            .unwrap()
-            .map(|r| r.unwrap())
-            .collect();
-        let list: Vec<&str> = all
-            .iter()
-            .map(String::as_str)
-            .filter(|c| !skip.contains(c))
-            .collect();
-        let list = list.join(",");
-        let sql = format!("SELECT json_array({list}) FROM {table}");
-        let mut st = own.prepare(&sql).unwrap();
-        let here = st
-            .query_map([], |r| r.get::<_, String>(0))
-            .unwrap()
-            .map(|r| r.unwrap());
-        let plain = |t: String| {
-            serde_json::from_str::<serde_json::Value>(&t)
-                .unwrap()
-                .to_string()
-        };
-        let mut here: Vec<String> = here.map(plain).collect();
-        let sql = format!("SELECT jsonb_build_array({list})::text FROM {table}");
-        let rows = raw.query(&sql, &[]).await.unwrap();
-        let mut there: Vec<String> = rows.iter().map(|r| plain(r.get(0))).collect();
-        here.sort();
-        there.sort();
-        assert_eq!(here.len(), there.len(), "{table}");
-        for (a, b) in here.iter().zip(&there) {
-            assert_eq!(a, b, "{table}");
-        }
-    }
 }
 
 fn seed(usual: u64) -> u64 {

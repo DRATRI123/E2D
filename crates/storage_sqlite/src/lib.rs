@@ -1,5 +1,6 @@
 //! Encrypted SQLite storage and the use cases that run on it.
 //! One business action is one transaction: it is saved completely or not at all.
+mod allowed;
 mod apply;
 mod attachments;
 mod backup;
@@ -40,7 +41,9 @@ mod settings;
 mod settle;
 mod setup;
 mod shifts;
+mod staff;
 mod stock;
+mod team;
 mod warehouse;
 mod year;
 
@@ -50,6 +53,7 @@ pub use bank::*;
 pub use barcodes::{ScaleSettings, Scanned};
 pub use billing::*;
 pub use books::*;
+pub use bos_sync::access::{Limits, Need, Right};
 pub use bulk::{BulkBill, BulkResult};
 pub use catalog::*;
 pub use checks::*;
@@ -74,6 +78,8 @@ pub use returns::*;
 pub use settings::*;
 pub use setup::*;
 pub use shifts::*;
+pub use staff::*;
 pub use stock::{BatchInput, Costing};
+pub use team::*;
 pub use warehouse::*;
 pub use year::*;

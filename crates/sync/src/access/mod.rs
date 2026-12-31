@@ -313,6 +313,9 @@ impl Access {
 
     /// Whether the right, with the limit of this person, covers the action.
     pub fn covers(&self, n: &Need) -> bool {
+        if n.what == "attendance" && (n.entity.is_empty() || n.entity != self.user) {
+            return self.has(Right::Approve);
+        }
         let limit = match n.right {
             // Up to the limit nobody needs a right for a discount.
             Right::ChangePrice if n.what == "discount" => {

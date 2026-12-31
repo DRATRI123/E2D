@@ -82,7 +82,12 @@ pub fn business(registration: &str) -> BusinessInput {
 }
 
 pub fn shop(registration: &str) -> Shop {
-    let (path, env) = (temp_db(), env(1));
+    shop_of(registration, 1)
+}
+
+/// `seed` makes the ids. Two shops with the same seed have the same ones.
+pub fn shop_of(registration: &str, seed: u64) -> Shop {
+    let (path, env) = (temp_db(), env(seed));
     let mut s = open(&path, &env);
     s.setup_business(&business(registration)).unwrap();
     Shop { s, env, path }

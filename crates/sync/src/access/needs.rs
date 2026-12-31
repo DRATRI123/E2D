@@ -199,13 +199,18 @@ pub fn needs(ops: &[Op], facts: &Facts) -> Vec<Need> {
                     let lines = ops.iter().filter(|o| {
                         o.table == "document_items" && o.text("document_id") == Some(&id)
                     });
+                    // The shop decided about its coupons before.
+                    let coupon = ops
+                        .iter()
+                        .any(|o| o.table == "coupon_uses" && o.text("document_id") == Some(&id));
                     let (mut gross, mut off) = (0i64, 0i64);
                     for l in lines {
                         let n = |c| l.number(c).unwrap_or(0);
                         gross = gross.saturating_add(n("gross_paise"));
-                        off = off
-                            .saturating_add(n("line_discount_paise"))
-                            .saturating_add(n("invoice_discount_paise"));
+                        off = off.saturating_add(n("line_discount_paise"));
+                        if !coupon {
+                            off = off.saturating_add(n("invoice_discount_paise"));
+                        }
                     }
                     if off > 0 && gross > 0 {
                         add(
@@ -431,8 +436,16 @@ pub fn needs(ops: &[Op], facts: &Facts) -> Vec<Need> {
                 }
             }
             // Everybody with tasks may mark a day and finish a task. Targets are set by the owner.
-            "attendance" | "tasks" => add(Tasks, "task", "", 0),
-            "targets" => add(Staff, "staff", "", 0),
+            "tasks" => add(Tasks, "task", "", 0),
+            // Everybody marks the own day once. What is there already is changed by a manager.
+            "attendance" => {
+                let person = op
+                    .text("user_id")
+                    .filter(|_| op.is_insert())
+                    .unwrap_or_default();
+                add(Tasks, "attendance", person, 0);
+            }
+            "targets" => add(Approve, "target", "", 0),
             "approvals" => {
                 if op.sets("answer") && op.text("answer").is_some() {
                     add(Approve, "approval", &id, 0);

@@ -61,6 +61,22 @@ impl Error {
             Self::NewerServer | Self::Json(_) | Self::Db(_) | Self::Pool(_) => "internal",
         }
     }
+    /// For the log of the server: what kind of fault it was, without any value of a business.
+    pub fn kind(&self) -> String {
+        match self {
+            Self::Db(e) => match e.as_db_error() {
+                Some(d) => format!(
+                    "database {} {}",
+                    d.code().code(),
+                    d.table().unwrap_or_default()
+                ),
+                None if e.is_closed() => "database connection lost".into(),
+                None => "database".into(),
+            },
+            Self::Pool(_) => "no database connection".into(),
+            other => other.code().into(),
+        }
+    }
 }
 
 pub(crate) fn refuse<T>(reason: &'static str, detail: impl Into<String>) -> Result<T> {

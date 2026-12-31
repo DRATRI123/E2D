@@ -1,0 +1,28 @@
+[package]
+name = "bos-client"
+description = "Talks to the server for one device: joining, sending, receiving, pictures and backups"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bos-storage-sqlite.workspace = true
+bos-sync.workspace = true
+flate2.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+bos-server = { path = "../../apps/server" }
+bos-storage-pg.workspace = true
+bos-documents.workspace = true
+bos-domain.workspace = true
+bos-reports.workspace = true
+rusqlite.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true

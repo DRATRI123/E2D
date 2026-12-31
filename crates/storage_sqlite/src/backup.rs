@@ -1,4 +1,5 @@
 //! Encrypted backup to one file, and restore. See docs/adr/0004.
+use crate::capture;
 use crate::db::{Change, Env, hex, open_file, rows_json};
 use crate::setup::put_setting;
 use crate::{Error, Result, Store};
@@ -149,6 +150,13 @@ impl BackupJob {
             let conn = open_file(&self.path, &self.key)?;
             conn.busy_timeout(std::time::Duration::from_secs(10))?;
             export(&conn, work, &self.data_key)?;
+            // A backup opens no door to the server.
+            let copy = open_file(work, &self.data_key)?;
+            copy.execute(
+                "DELETE FROM sync_state WHERE key IN ('access_token','refresh_token')",
+                [],
+            )?;
+            copy.close().map_err(|(_, e)| e)?;
         }
         let mut out = File::create(to)?;
         out.write_all(&[0; HEADER_LEN])?;
@@ -207,6 +215,8 @@ pub fn prepare_restore(
         fs::remove_file(&body)?;
         // Opening also brings an older backup to the current structure.
         let store = Store::open(&prepared_db(db), key, env)?;
+        // Two phones must never speak to a server as the same device.
+        capture::unlink(&store.conn)?;
         let mut i = info(&store.conn, header.made_ms)?;
         i.problems = store.check_data()?.len() as u32;
         Ok(i)
@@ -278,6 +288,19 @@ impl Store {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir)?;
         fs::copy(safety_copy(&self.path), prepared_db(&self.path))?;
+        self.swap_in(env, false)
+    }
+
+    /// Puts the data of this phone aside as the safety copy and starts empty, to load a business
+    /// from a server. [`Store::undo_restore`] goes back.
+    pub fn start_empty(&mut self, env: Box<dyn Env>) -> Result<()> {
+        if self.sync_info()?.waiting > 0 {
+            return Err(Error::NotSent);
+        }
+        let dir = work_dir(&self.path);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        drop(open_file(&prepared_db(&self.path), &self.key)?);
         self.swap_in(env, false)
     }
 

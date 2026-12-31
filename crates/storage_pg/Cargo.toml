@@ -7,6 +7,9 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+bos-domain.workspace = true
+bos-inventory.workspace = true
+bos-ledger.workspace = true
 bos-security.workspace = true
 bos-sync.workspace = true
 deadpool-postgres.workspace = true
@@ -20,7 +23,6 @@ tokio-postgres.workspace = true
 
 [dev-dependencies]
 bos-documents.workspace = true
-bos-domain.workspace = true
 bos-reports.workspace = true
 bos-storage-sqlite.workspace = true
 rusqlite.workspace = true

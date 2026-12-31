@@ -13,6 +13,25 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | R1 | Scenario 1 on a phone in airplane mode | Passed on an Android 11 emulator in airplane mode. **Open: a real phone** |
 | R2 | The owner bills a real shop for 7 days and daily totals match a manual count | **Open.** Part C of [PHONE_TEST.md](PHONE_TEST.md). Only the owner can do this |
 | R3 | An accountant checks one month of books and GST working | **Open.** Part D of [PHONE_TEST.md](PHONE_TEST.md). Only an accountant can do this |
+| R4 | Scenarios 8 to 11 and 16 pass with three devices | Passed in tests: real server, real PostgreSQL, real HTTPS, three device databases (`crates/client/tests/scenarios.rs`). **Open: screens, and real phones** |
+
+## R4, in work
+
+The core and the server are done and tested. **The app has no screens for them yet**, so the test version on the phone is still R3.
+
+| Feature | Status | Test evidence | Known limits |
+|---|---|---|---|
+| Server with sign-in, devices, invites | In development | `doors.rs`: no door without sign-in, wrong passwords, false server, too large messages | No screens yet |
+| Sync: send, receive, cut lines, repeated messages | In development | `scenarios.rs`: line cut at every step; `three_devices.rs`, `repeated.rs` with random work | No screens yet |
+| Businesses kept apart | In development | `separation.rs`: forged changes, direct database access | |
+| Both databases have the same columns | In development | `schemas.rs`, in CI | |
+| Roles, limits, approvals, hidden cost | In development | `scenarios.rs` 16, `team.rs` with a changed app | No screens yet |
+| 90 days offline, removed phone, server restored | In development | `team.rs` | |
+| Pictures and locked backups on the server | In development | `work.rs` | No screens yet |
+| Attendance, tasks, targets, activity log | In development | `work.rs` | No screens yet |
+| Desktop app | Not started | | |
+
+Decisions: [ADR 0006](adr/0006-r4-decisions.md). Tests need PostgreSQL: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## New in R3
 

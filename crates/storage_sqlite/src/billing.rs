@@ -130,21 +130,21 @@ pub struct BillPreview {
 }
 
 /// A bill with prices, tax rates and document type worked out, before anything is saved.
-struct Prepared {
-    products: Vec<ProductRow>,
+pub(crate) struct Prepared {
+    pub products: Vec<ProductRow>,
     /// Name of the unit of each line, and what it holds of the product's own unit.
-    units: Vec<(String, i64)>,
-    rates: Vec<i64>,
-    charges: Vec<(ChargeLine, i64)>,
-    calc: InvoiceCalc,
-    decision: Decision,
-    doc_type: DocType,
-    seller: Business,
-    buyer: Contact,
-    settings: DocSettings,
-    due_date: Option<Date>,
-    coupon: Option<String>,
-    credit_limit: Option<Paise>,
+    pub units: Vec<(String, i64)>,
+    pub rates: Vec<i64>,
+    pub charges: Vec<(ChargeLine, i64)>,
+    pub calc: InvoiceCalc,
+    pub decision: Decision,
+    pub doc_type: DocType,
+    pub seller: Business,
+    pub buyer: Contact,
+    pub settings: DocSettings,
+    pub due_date: Option<Date>,
+    pub coupon: Option<String>,
+    pub credit_limit: Option<Paise>,
 }
 
 /// Part of a set that left the shelf with a line. Quantity in the part's own unit.
@@ -419,7 +419,8 @@ impl Store {
             return self.bill(&bill.id);
         }
         let p = prepare(self, bill)?;
-        self.action(|a| a.save_bill(bill, &p))?;
+        let cut = self.price_cut(bill, &p)?;
+        self.action(|a| a.save_bill(bill, &p, cut))?;
         self.bill(&bill.id)
     }
 
@@ -454,7 +455,7 @@ impl Store {
 }
 
 impl Action<'_> {
-    fn save_bill(&self, bill: &BillInput, p: &Prepared) -> Result<()> {
+    fn save_bill(&self, bill: &BillInput, p: &Prepared, cut_bp: i64) -> Result<()> {
         let (c, t, party) = (&p.calc, p.doc_type, bill.party_id.as_deref());
         if !t.is_bill() && !(bill.payments.is_empty() && bill.use_credit_paise == 0) {
             return Err(Error::Invalid("payment"));
@@ -466,11 +467,13 @@ impl Action<'_> {
         let s = &p.settings;
         let given = |r: &Option<String>| r.as_deref().map(clean).filter(|r: &String| !r.is_empty());
         let beyond = given(&bill.limit_reason);
+        let mut over_credit = 0;
         if let (Some(limit), Some(id), true) = (p.credit_limit, party, t.is_bill()) {
             let over = over_limit(bill, c.payable, self.party_money(id)?, limit);
             if over > 0 && (s.stop_over_limit || beyond.is_none()) {
                 return Err(Error::OverLimit(over));
             }
+            over_credit = over;
         }
         let extras = Extras {
             bank: s.bank.clone(),
@@ -519,6 +522,13 @@ impl Action<'_> {
         if expired.is_some() && packs(&self.tx, &self.ctx)?.is_pharmacy() {
             return Err(Error::Expired(String::new()));
         }
+        self.require_for_bill(
+            &bill.id,
+            cut_bp,
+            oversell.is_some(),
+            expired.is_some(),
+            over_credit,
+        );
         let reason = [oversell.as_deref(), expired.as_deref(), beyond.as_deref()]
             .into_iter()
             .flatten()

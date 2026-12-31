@@ -113,9 +113,11 @@ impl Store {
     pub fn picture(&self, key: &str) -> Result<Option<Vec<u8>>> {
         Ok(self
             .conn
-            .query_row("SELECT content FROM files WHERE sha256=?1", [key], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT content FROM files WHERE sha256=?1 AND length(content)>0",
+                [key],
+                |r| r.get(0),
+            )
             .optional()?)
     }
 }

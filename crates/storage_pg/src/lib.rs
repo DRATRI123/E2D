@@ -6,8 +6,11 @@ mod checks;
 mod error;
 mod feed;
 mod files;
+mod first;
+mod rights;
 mod rows;
 mod schema;
+mod value;
 
 pub use accounts::{Invite, NewBusiness, Who};
 pub use error::{Error, Result};

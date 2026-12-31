@@ -5,12 +5,13 @@ use crate::capture::{self, columns, sql_value, where_key};
 use crate::db::{Change, Context, open_file};
 use crate::setup::{load_context, put_setting};
 use crate::{Error, Result, Store};
-use bos_sync::access::Access;
+use bos_sync::access::{Access, Right};
 use bos_sync::tables::{TABLES, Table, table};
 use bos_sync::wire::{Ack, Hello, Outcome, Part, Remote, Session};
 use bos_sync::{Event, Op, Row};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -73,6 +74,14 @@ pub struct SyncInfo {
     pub percent: i64,
 }
 
+/// Backups of this device on the server.
+#[derive(Debug, Clone, Default)]
+pub struct ServerBackup {
+    pub on: bool,
+    pub last_ms: Option<i64>,
+    pub due: bool,
+}
+
 /// A change that the server did not take.
 #[derive(Debug, Clone)]
 pub struct RefusedRow {
@@ -108,7 +117,11 @@ impl Store {
     pub fn sync_info(&self) -> Result<SyncInfo> {
         let c = &self.conn;
         if !capture::is_linked(c)? {
-            return Ok(SyncInfo::default());
+            // A restored copy still knows where its business was.
+            return Ok(SyncInfo {
+                server: text(c, "server")?.unwrap_or_default(),
+                ..SyncInfo::default()
+            });
         }
         let count = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0));
         let state = match text(c, "load")?.as_deref() {
@@ -164,6 +177,60 @@ impl Store {
     pub fn own_ids(&self) -> Result<(String, String, String, String)> {
         let c = self.context()?;
         Ok((c.org, c.user, c.device, c.series))
+    }
+
+    // ------------------------------------------------------------ pictures
+
+    /// Pictures that this device knows by name but does not have yet.
+    pub fn wanted_pictures(&self) -> Result<Vec<String>> {
+        let sql =
+            "SELECT sha256 FROM files WHERE length(content)=0 ORDER BY created_ms DESC LIMIT 500";
+        let mut st = self.conn.prepare_cached(sql)?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keeps the content of a picture, if it is the one with this name.
+    pub fn put_wanted_picture(&self, sha256: &str, content: &[u8]) -> Result<()> {
+        let found: String = Sha256::digest(content)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if found != sha256 {
+            return Err(Error::Invalid("picture"));
+        }
+        let sql = "UPDATE files SET content=?2 WHERE sha256=?1 AND length(content)=0";
+        self.conn.execute(sql, params![sha256, content])?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ backups on the server
+
+    /// A new backup goes to the server once a day, when the owner switched it on.
+    pub fn server_backup(&self) -> Result<ServerBackup> {
+        let c = &self.conn;
+        let last = text(c, "backup_ms")?.and_then(|v| v.parse::<i64>().ok());
+        let on = number(c, "backup_on")? == 1;
+        let day = 86_400_000;
+        Ok(ServerBackup {
+            on,
+            last_ms: last,
+            due: on && last.is_none_or(|l| (self.env.now_ms() - l).abs() >= day),
+        })
+    }
+
+    pub fn set_server_backup(&self, on: bool) -> Result<()> {
+        if on && !self.backup_state()?.password_set {
+            return Err(Error::Required("backup_password"));
+        }
+        if !self.access()?.has(Right::Settings) {
+            return Err(Error::Invalid("right"));
+        }
+        put(&self.conn, "backup_on", i64::from(on))
+    }
+
+    pub fn server_backup_done(&self) -> Result<()> {
+        put(&self.conn, "backup_ms", self.env.now_ms())
     }
 
     // ------------------------------------------------------------ first copy to the server
@@ -288,7 +355,13 @@ impl Store {
         let done = (|| -> Result<()> {
             let tx = self.conn.transaction()?;
             crate::apply::without_guards(&tx, || {
-                for t in TABLES.iter().rev().map(|t| t.name).chain([
+                // Pictures stay: this phone may be the only one that has them.
+                let tables = TABLES
+                    .iter()
+                    .rev()
+                    .map(|t| t.name)
+                    .filter(|t| *t != "files");
+                for t in tables.chain([
                     "stock_balances",
                     "batch_balances",
                     "account_balances",
@@ -468,7 +541,12 @@ impl Store {
         put(&self.conn, "clock_off", self.env.now_ms() - h.now_ms)?;
         put(&self.conn, "head", h.head)?;
         let known = text(&self.conn, "epoch")?.unwrap_or_default();
-        if known != h.epoch || number(&self.conn, "cursor")? > h.head {
+        let loading = text(&self.conn, "load")?.as_deref() == Some("loading");
+        if known != h.epoch && loading {
+            // The restored server may have other changes under the same numbers.
+            self.load_again()?;
+            put(&self.conn, "epoch", &h.epoch)?;
+        } else if known != h.epoch || number(&self.conn, "cursor")? > h.head {
             // The server was restored from a backup and lost its newest changes. This device sends
             // its own once more; the server knows by their ids which ones it still has.
             let tx = self.conn.transaction()?;

@@ -7,6 +7,7 @@ use bos_sync::tables::Table;
 use deadpool_postgres::Transaction;
 use serde_json::{Value, json};
 
+#[derive(Clone, Copy)]
 pub(crate) struct Rows<'a> {
     pub pg: &'a Pg,
     pub tx: &'a Transaction<'a>,

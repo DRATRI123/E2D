@@ -3,13 +3,12 @@
 //! under the next number. Every device then does the same things in the same order.
 use crate::error::{as_refusal, refuse};
 use crate::rows::Rows;
+use crate::value::Valuer;
 use crate::{Error, Pg, Result, Who, enter};
-use bos_sync::access::{
-    COST_CODES, DocumentFact, EntryFact, Facts, Need, PaymentFact, covered, needs,
-};
+use bos_sync::access::Right;
 use bos_sync::tables::{Mode, Rule, Table, order, table};
-use bos_sync::wire::{Ack, Outcome, Part};
-use bos_sync::{Event, Op, Row, SCHEMA, fixed_id, key_text, merge};
+use bos_sync::wire::{Ack, Outcome};
+use bos_sync::{Event, Op, Row, SCHEMA, fixed_id, merge};
 use deadpool_postgres::Transaction;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -141,12 +140,19 @@ impl Pg {
         trust: Trust,
         seq: i64,
     ) -> Result<Vec<Op>> {
+        let db = Rows {
+            pg: self,
+            tx,
+            org: &who.org,
+        };
+        // This device does not know what goods cost.
+        let valued = match e.blind || !who.access.has(Right::SeeCost) {
+            true => Some(Valuer::run(db, e).await?),
+            false => None,
+        };
+        let e = valued.as_ref().unwrap_or(e);
         let mut c = Change {
-            db: Rows {
-                pg: self,
-                tx,
-                org: &who.org,
-            },
+            db,
             who,
             e,
             seq,
@@ -202,224 +208,6 @@ impl Pg {
         tx.execute(&st, &[&who.org, &seq]).await?;
         Ok(())
     }
-
-    /// Rows of the first copy of a business. They are the start of the line, so other devices load
-    /// them like any other change.
-    pub async fn first_part(&self, who: &Who, part: &Part) -> Result<i64> {
-        let t = table(&part.table).ok_or(Error::Invalid("table"))?;
-        let mut client = self.client().await?;
-        let tx = client.transaction().await?;
-        enter(&tx, &who.org).await?;
-        let head = self.lock_line(&tx, &who.org).await?;
-        if self.is_ready(&tx, &who.org).await? {
-            return Err(Error::Invalid("first copy"));
-        }
-        let key = |row: &Row| -> Row {
-            t.key
-                .iter()
-                .filter_map(|k| Some((k.to_string(), row.get(*k)?.clone())))
-                .collect()
-        };
-        let Some(first) = part.rows.first() else {
-            return Ok(head);
-        };
-        // The same part sent twice has the same id.
-        let id = fixed_id(&["first", &who.org, t.name, &key_text(&key(first))]);
-        if let Some(seq) = self.known(&tx, &who.org, &id).await? {
-            return Ok(seq);
-        }
-        let db = Rows {
-            pg: self,
-            tx: &tx,
-            org: &who.org,
-        };
-        let mut ops = Vec::with_capacity(part.rows.len());
-        for row in &part.rows {
-            let mut row = row.clone();
-            row.retain(|c, _| !t.derived.contains(&c.as_str()));
-            db.check(t, &row)?;
-            if t.name == "organizations" && row.get("id") != Some(&json!(who.org)) {
-                return refuse("other_business", t.name);
-            }
-            ops.push(Op {
-                table: t.name.into(),
-                key: key(&row),
-                old: None,
-                new: Some(row),
-            });
-        }
-        let rows: Vec<Row> = ops.iter().filter_map(|o| o.new.clone()).collect();
-        db.insert_all(t, &rows).await.map_err(as_refusal)?;
-        let e = Event {
-            id,
-            schema: SCHEMA,
-            device: who.device.clone(),
-            user: who.user.clone(),
-            base: 0,
-            made_ms: self.now(),
-            kind: "first_copy".into(),
-            entity_id: t.name.into(),
-            reason: String::new(),
-            ops: vec![],
-        };
-        self.write_down(&tx, who, &e, head + 1, &ops).await?;
-        tx.commit().await?;
-        Ok(head + 1)
-    }
-
-    pub(crate) async fn is_ready(&self, tx: &Transaction<'_>, org: &str) -> Result<bool> {
-        let row = tx
-            .query_opt("SELECT ready FROM srv.orgs WHERE org_id=$1", &[&org])
-            .await?;
-        Ok(row.ok_or(Error::NotFound)?.get(0))
-    }
-
-    /// The first copy is complete. Now the totals are worked out and other devices may join.
-    pub async fn first_done(&self, who: &Who) -> Result<()> {
-        let mut client = self.client().await?;
-        let tx = client.transaction().await?;
-        enter(&tx, &who.org).await?;
-        self.lock_line(&tx, &who.org).await?;
-        if self.is_ready(&tx, &who.org).await? {
-            return Ok(());
-        }
-        let own = tx
-            .query_one("SELECT count(*) FROM organizations", &[])
-            .await?;
-        if own.get::<_, i64>(0) != 1 {
-            return Err(Error::Invalid("first copy"));
-        }
-        tx.batch_execute(
-            "INSERT INTO stock_balances (org_id,warehouse_id,product_id,qty_e3,value_paise)
-               SELECT org_id,warehouse_id,product_id,sum(qty_e3),sum(value_paise) FROM inventory_movements GROUP BY 1,2,3;
-             INSERT INTO batch_balances (org_id,warehouse_id,batch_id,qty_e3)
-               SELECT org_id,warehouse_id,batch_id,sum(qty_e3) FROM inventory_movements WHERE batch_id IS NOT NULL
-               GROUP BY 1,2,3;
-             UPDATE document_status d SET paid_paise=s.v FROM (
-               SELECT id,sum(v)::bigint v FROM (
-                 SELECT credit_document_id id,amount_paise v FROM settlements
-                 UNION ALL SELECT debit_document_id,amount_paise FROM settlements) x GROUP BY id) s
-               WHERE s.id=d.document_id AND s.v<>0;
-             UPDATE payment_status p SET used_paise=s.v FROM (
-               SELECT id,sum(v)::bigint v FROM (
-                 SELECT credit_payment_id id,amount_paise v FROM settlements
-                 UNION ALL SELECT debit_payment_id,amount_paise FROM settlements) x GROUP BY id) s
-               WHERE s.id=p.payment_id AND s.v<>0;",
-        )
-        .await?;
-        tx.execute(
-            "UPDATE srv.orgs SET ready=true WHERE org_id=$1",
-            &[&who.org],
-        )
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// What the rights need to know about records that the rows point to.
-    pub(crate) async fn facts(
-        &self,
-        tx: &Transaction<'_>,
-        org: &str,
-        ops: &[Op],
-        lines: bool,
-    ) -> Result<Facts> {
-        let mut out = Facts::default();
-        let (mut docs, mut pays) = Facts::wanted(ops);
-        let codes: Vec<&str> = COST_CODES.to_vec();
-        let st = tx
-            .prepare_cached("SELECT id FROM accounts WHERE org_id=$1 AND code=ANY($2)")
-            .await?;
-        out.cost_accounts = tx
-            .query(&st, &[&org, &codes])
-            .await?
-            .into_iter()
-            .map(|r| r.get(0))
-            .collect();
-        if lines {
-            // In the first copy, lines and their parents come in different messages.
-            let of = |tables: &[&str], c: &str| -> Vec<String> {
-                let own: BTreeSet<String> = ops
-                    .iter()
-                    .filter(|o| tables.contains(&o.table.as_str()))
-                    .filter_map(|o| Some(o.text(c)?.into()))
-                    .collect();
-                own.into_iter().collect()
-            };
-            let mut items = of(
-                &["item_batches", "item_serials", "receipt_faults"],
-                "item_id",
-            );
-            items.extend(of(&["document_links"], "to_item_id"));
-            let st = tx
-                .prepare_cached(
-                    "SELECT id,document_id FROM document_items WHERE org_id=$1 AND id=ANY($2)",
-                )
-                .await?;
-            for r in tx.query(&st, &[&org, &items]).await? {
-                docs.insert(r.get(1));
-                out.items.insert(r.get(0), r.get(1));
-            }
-            let mut entries = of(&["journal_entries"], "id");
-            entries.extend(of(&["journal_lines"], "entry_id"));
-            let st = tx
-                .prepare_cached(
-                    "SELECT e.id,e.source_type,e.source_id,EXISTS (SELECT 1 FROM journal_lines l
-                       JOIN accounts a ON a.org_id=l.org_id AND a.id=l.account_id
-                       WHERE l.org_id=e.org_id AND l.entry_id=e.id AND a.code=ANY($3))
-                     FROM journal_entries e WHERE e.org_id=$1 AND e.id=ANY($2)",
-                )
-                .await?;
-            for r in tx.query(&st, &[&org, &entries, &codes]).await? {
-                let source: Option<String> = r.get(2);
-                let source_id = source.unwrap_or_default();
-                docs.insert(source_id.clone());
-                pays.insert(source_id.clone());
-                out.entries.insert(
-                    r.get(0),
-                    EntryFact {
-                        source_type: r.get(1),
-                        source_id,
-                        cost: r.get(3),
-                    },
-                );
-            }
-        }
-        let (docs, pays): (Vec<String>, Vec<String>) =
-            (docs.into_iter().collect(), pays.into_iter().collect());
-        let st = tx
-            .prepare_cached(
-                "SELECT d.id,d.doc_type,d.branch_id,d.user_id,EXISTS (SELECT 1 FROM prescriptions p
-                   WHERE p.org_id=d.org_id AND p.document_id=d.id)
-                 FROM documents d WHERE d.org_id=$1 AND d.id=ANY($2)",
-            )
-            .await?;
-        for r in tx.query(&st, &[&org, &docs]).await? {
-            let d = DocumentFact {
-                doc_type: r.get(1),
-                branch: r.get(2),
-                user: r.get(3),
-                health: r.get(4),
-            };
-            out.documents.insert(r.get(0), d);
-        }
-        let st = tx
-            .prepare_cached(
-                "SELECT id,side='supplier',user_id FROM payments WHERE org_id=$1 AND id=ANY($2)",
-            )
-            .await?;
-        for r in tx.query(&st, &[&org, &pays]).await? {
-            out.payments.insert(
-                r.get(0),
-                PaymentFact {
-                    supplier: r.get(1),
-                    user: r.get(2),
-                },
-            );
-        }
-        out.learn(ops);
-        Ok(out)
-    }
 }
 
 /// Deleted rows first, then new ones, parents before children.
@@ -448,7 +236,9 @@ impl Change<'_> {
         if trust == Trust::Rights {
             self.check_rights().await?;
             self.check_names()?;
+            self.check_prices().await?;
         }
+        self.check_last_owner().await?;
         self.check_period().await?;
         self.check_books()?;
         let e = self.e;
@@ -471,113 +261,6 @@ impl Change<'_> {
             if self.db.get(t, &op.key).await?.is_none() {
                 self.db.insert(t, row).await?;
                 self.done.push(op);
-            }
-        }
-        Ok(())
-    }
-
-    async fn check_rights(&self) -> Result<()> {
-        let facts = self
-            .db
-            .pg
-            .facts(self.db.tx, self.db.org, &self.e.ops, false)
-            .await?;
-        let missing: Vec<Need> = needs(&self.e.ops, &facts)
-            .into_iter()
-            .filter(|n| !self.who.access.covers(n))
-            .collect();
-        self.check_staff().await?;
-        if missing.is_empty() {
-            return Ok(());
-        }
-        // Somebody with more rights allowed exactly this.
-        for op in self
-            .e
-            .ops
-            .iter()
-            .filter(|o| o.table == "approvals" && o.sets("used_ms"))
-        {
-            let t = table("approvals").expect("a known table");
-            let Some(row) = self.db.get(t, &op.key).await? else {
-                continue;
-            };
-            let text = |c: &str| row.get(c).and_then(Value::as_str).unwrap_or_default();
-            let fits = text("answer") == "approved"
-                && row.get("used_ms").is_none_or(Value::is_null)
-                && text("asked_by") == self.who.user
-                && (text("entity_id") == self.e.entity_id
-                    || self.e.ops.iter().any(|o| o.id() == text("entity_id")));
-            if fits && covered(&missing, &serde_json::from_str(text("needs_json"))?) {
-                return Ok(());
-            }
-        }
-        Err(Error::NotAllowed)
-    }
-
-    /// Nobody gives more rights than they have, and only an owner makes or changes an owner.
-    async fn check_staff(&self) -> Result<()> {
-        if self.who.role == "owner" {
-            return Ok(());
-        }
-        for op in self
-            .e
-            .ops
-            .iter()
-            .filter(|o| matches!(o.table.as_str(), "users" | "custom_roles"))
-        {
-            let t = table(&op.table).expect("a known table");
-            let now = self.db.get(t, &op.key).await?.unwrap_or_default();
-            let mut next = now.clone();
-            next.extend(op.new.clone().unwrap_or_default());
-            for row in [&now, &next] {
-                let access = if op.table == "users" {
-                    if row.get("role") == Some(&json!("owner")) {
-                        return Err(Error::NotAllowed);
-                    }
-                    self.db.pg.access_of(self.db.tx, self.db.org, row).await?
-                } else {
-                    let user = Row::from_iter([("role".to_string(), json!("custom"))]);
-                    bos_sync::access::Access::from_rows(&user, Some(row))
-                };
-                if !access.rights.is_subset(&self.who.access.rights) {
-                    return Err(Error::NotAllowed);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Nobody writes records in the name of somebody else.
-    fn check_names(&self) -> Result<()> {
-        for op in self.e.ops.iter().filter(|o| o.is_insert()) {
-            let t = table(&op.table).expect("checked above");
-            if op.table == "attention" {
-                return refuse("bad_format", "attention");
-            }
-            if t.mode == Mode::Edit {
-                continue;
-            }
-            let other = |c: &str, own: &str| {
-                op.new
-                    .as_ref()
-                    .and_then(|n| n.get(c))
-                    .is_some_and(|v| !v.is_null() && v != own)
-            };
-            if other("device_id", &self.e.device)
-                || other("user_id", &self.e.user)
-                || other("asked_by", &self.e.user)
-            {
-                return refuse("other_device", t.name);
-            }
-        }
-        for op in self
-            .e
-            .ops
-            .iter()
-            .filter(|o| o.table == "approvals" && o.is_update())
-        {
-            if op.sets("answered_by") && op.text("answered_by") != Some(&self.e.user) {
-                return refuse("other_device", "approvals");
             }
         }
         Ok(())

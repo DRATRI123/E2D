@@ -1,6 +1,7 @@
 //! Writes changes that came from the server into this database, and takes refused own changes back.
 //! Rows are only added or merged; the totals that hang on them (stock, dues, ledger balances) are
 //! worked out here, never taken over.
+use crate::Error;
 use crate::capture::{self, columns, sql_value, where_key};
 use crate::db::Action;
 use crate::link::{SHARED, put, shadow};
@@ -518,6 +519,38 @@ impl Action<'_> {
                 .execute(params![warehouse, product, q, v])?;
         }
         Ok(())
+    }
+
+    /// Writes the value that was not kept after two people changed the same field.
+    pub(crate) fn put_other(
+        &self,
+        name: &str,
+        id: &str,
+        column: &str,
+        value: &Value,
+    ) -> Result<()> {
+        let t = table(name).ok_or(Error::Invalid("table"))?;
+        let known = columns(&self.tx, t)?;
+        if t.mode != TableMode::Edit
+            || t.key.contains(&column)
+            || !known.iter().any(|c| c == column)
+        {
+            return Err(Error::Invalid("question"));
+        }
+        // The text of a key has its columns in the order of their names.
+        let mut names = t.key.to_vec();
+        names.sort_unstable();
+        let parts = id.splitn(names.len(), '|').map(|v| json!(v));
+        let key: Row = names.iter().map(|k| k.to_string()).zip(parts).collect();
+        if key.len() != names.len() {
+            return Err(Error::Invalid("question"));
+        }
+        self.write_columns(t, &key, &[(column, value)])?;
+        match name {
+            "parties" => self.party_search(id),
+            "products" => self.product_search(id),
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn party_search(&self, id: &str) -> Result<()> {

@@ -4,7 +4,7 @@
 pub mod common;
 
 use bos_storage_pg::{NewBusiness, Pg, Who};
-use bos_storage_sqlite::Env;
+use bos_storage_sqlite::{Env, LinkState};
 use bos_sync::wire::{Ack, Outcome, Session};
 use common::compare::{Dump, dump};
 use common::world::World;
@@ -37,13 +37,42 @@ async fn admin(sql: &str) {
 
 impl Server {
     pub async fn start() -> Self {
-        static N: AtomicU64 = AtomicU64::new(0);
-        let name = format!("bos_t_{}_{}", std::process::id(), N.fetch_add(1, SeqCst));
+        let name = Self::new_name();
         admin(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)")).await;
         admin(&format!("CREATE DATABASE {name}")).await;
+        Self::on(name, Arc::new(AtomicI64::new(common::NOON))).await
+    }
+
+    /// A second server with the database as it is now, as after restoring a backup.
+    pub async fn copy(&self) -> Self {
+        let (name, old) = (Self::new_name(), &self.name);
+        let end = format!(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='{old}' AND usename=current_user"
+        );
+        let copy = format!("CREATE DATABASE {name} TEMPLATE {old}");
+        let (client, connection) = tokio_postgres::connect(&admin_url(), tokio_postgres::NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(connection);
+        for turn in 0.. {
+            client.batch_execute(&end).await.unwrap();
+            match client.batch_execute(&copy).await {
+                Ok(()) => break,
+                Err(e) => assert!(turn < 50, "{e}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        Self::on(name, self.now.clone()).await
+    }
+
+    fn new_name() -> String {
+        static N: AtomicU64 = AtomicU64::new(0);
+        format!("bos_t_{}_{}", std::process::id(), N.fetch_add(1, SeqCst))
+    }
+
+    async fn on(name: String, now: Arc<AtomicI64>) -> Self {
         let base = admin_url();
         let url = format!("{}/{name}", &base[..base.rfind('/').unwrap()]);
-        let now = Arc::new(AtomicI64::new(common::NOON));
         let clock = now.clone();
         let pg = Pg::open_at(&url, Arc::new(move || clock.fetch_add(1, SeqCst)))
             .await
@@ -66,9 +95,21 @@ impl Drop for Server {
         let name = self.name.clone();
         let run = move || {
             let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(admin(&format!(
-                "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
-            )));
+            let sql = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+            rt.block_on(async {
+                let (client, connection) =
+                    tokio_postgres::connect(&admin_url(), tokio_postgres::NoTls)
+                        .await
+                        .unwrap();
+                tokio::spawn(connection);
+                // PostgreSQL itself may just be cleaning up in there.
+                for _ in 0..20 {
+                    if client.batch_execute(&sql).await.is_ok() {
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+            });
         };
         let _ = std::thread::spawn(run).join();
     }
@@ -198,7 +239,8 @@ impl Device {
         loop {
             let who = self.who(server).await;
             let after = self.w.x.s.connection().unwrap().cursor;
-            let p = server.pg.pull(&who, after).await.unwrap();
+            let loading = self.w.x.s.sync_info().unwrap().state == LinkState::Loading;
+            let p = server.pg.pull(&who, after, loading).await.unwrap();
             self.w.x.s.receive(&p.events, p.next, p.head).unwrap();
             if p.next >= p.head {
                 return;
@@ -227,4 +269,65 @@ impl Device {
 
 fn events_of(e: Vec<bos_sync::Event>) -> Vec<bos_sync::Event> {
     e
+}
+
+/// The server's tables hold the same rows as a device that may see everything.
+pub async fn same_on_server(server: &Server, d: &Device) {
+    let (raw, own) = (server.raw().await, d.w.x.raw());
+    raw.batch_execute("SET ROLE bos_app").await.unwrap();
+    let org = session(&d.w.x).org;
+    raw.execute("SELECT set_config('app.org_id',$1,false)", &[&org])
+        .await
+        .unwrap();
+    let mut names: Vec<(&str, Vec<&str>)> = bos_sync::tables::TABLES
+        .iter()
+        .map(|t| {
+            (
+                t.name,
+                t.derived
+                    .iter()
+                    .copied()
+                    .filter(|c| !c.ends_with("_paise"))
+                    .collect(),
+            )
+        })
+        .collect();
+    names.extend([("stock_balances", vec![]), ("batch_balances", vec![])]);
+    for (table, skip) in names {
+        let mut st = own
+            .prepare("SELECT name FROM pragma_table_xinfo(?1)")
+            .unwrap();
+        let all: Vec<String> = st
+            .query_map([table], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        let list: Vec<&str> = all
+            .iter()
+            .map(String::as_str)
+            .filter(|c| !skip.contains(c))
+            .collect();
+        let list = list.join(",");
+        let sql = format!("SELECT json_array({list}) FROM {table}");
+        let mut st = own.prepare(&sql).unwrap();
+        let here = st
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(|r| r.unwrap());
+        let plain = |t: String| {
+            serde_json::from_str::<serde_json::Value>(&t)
+                .unwrap()
+                .to_string()
+        };
+        let mut here: Vec<String> = here.map(plain).collect();
+        let sql = format!("SELECT jsonb_build_array({list})::text FROM {table}");
+        let rows = raw.query(&sql, &[]).await.unwrap();
+        let mut there: Vec<String> = rows.iter().map(|r| plain(r.get(0))).collect();
+        here.sort();
+        there.sort();
+        assert_eq!(here.len(), there.len(), "{table}");
+        for (a, b) in here.iter().zip(&there) {
+            assert_eq!(a, b, "{table}");
+        }
+    }
 }

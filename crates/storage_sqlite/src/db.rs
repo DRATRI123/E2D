@@ -118,6 +118,7 @@ impl Store {
             now: self.env.now_ms(),
             today: self.today(),
             said: RefCell::new(None),
+            extra: RefCell::default(),
         })
     }
 }
@@ -150,6 +151,8 @@ pub(crate) struct Action<'a> {
     pub today: Date,
     /// Name, record and reason of the last entry in the change log: the action as a whole.
     pub said: RefCell<Option<(String, String, String)>>,
+    /// Rights that the changed rows alone do not show.
+    pub extra: RefCell<Vec<bos_sync::access::Need>>,
 }
 
 impl Action<'_> {

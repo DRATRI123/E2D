@@ -27,8 +27,9 @@ pub struct HeldRow {
 }
 
 impl Pg {
-    /// Changes after a number, without what the person may not see.
-    pub async fn pull(&self, who: &Who, after: i64) -> Result<Pulled> {
+    /// Changes after a number, without what the person may not see. `loading`: the device starts
+    /// empty and needs its own changes too.
+    pub async fn pull(&self, who: &Who, after: i64, loading: bool) -> Result<Pulled> {
         if who.removed {
             return Err(Error::Removed);
         }
@@ -73,13 +74,14 @@ impl Pg {
                 kind: r.get(6),
                 entity_id: r.get(7),
                 reason: r.get(8),
+                blind: false,
                 ops: vec![],
             };
             let seq: i64 = r.get(0);
             out.next = seq;
             let own = e.device == who.device;
             // The sender has it already, unless the server did something else.
-            if !(own && r.get::<_, bool>(10)) {
+            if loading || !(own && r.get::<_, bool>(10)) {
                 let ops: Vec<Op> = serde_json::from_value(ops)?;
                 let lines = e.kind == "first_copy" || e.kind == "device.accepted";
                 let facts = self.facts(&tx, &who.org, &ops, lines).await?;

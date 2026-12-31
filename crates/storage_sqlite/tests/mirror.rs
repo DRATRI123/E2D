@@ -45,6 +45,7 @@ fn first_copy(s: &Store) -> Vec<Remote> {
             kind: "first_copy".into(),
             entity_id: String::new(),
             reason: String::new(),
+            blind: false,
             ops: part.rows.iter().map(op).collect(),
         };
         out.push(Remote {
@@ -231,8 +232,12 @@ fn a_change_can_be_taken_back_completely() {
             if w.step().is_err() && newest(&w, "1").unwrap().0 == start {
                 continue;
             }
-            // One step of the random shop may be several changes.
-            while let Some((_, id)) = newest(&w, &format!("seq>{start} AND state='waiting'")) {
+            // One step of the random shop may be several changes. Taking back leaves a note of its
+            // own, which stays.
+            let open = format!(
+                "seq>{start} AND state='waiting' AND json_extract(body_json,'$.kind')<>'change.taken_back'"
+            );
+            while let Some((_, id)) = newest(&w, &open) {
                 w.x.s.take_back(&id).unwrap();
             }
             w.forget(known);

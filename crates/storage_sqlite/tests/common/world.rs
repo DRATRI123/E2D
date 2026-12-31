@@ -20,7 +20,10 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64, costing: Costing) -> Self {
-        let mut x = shop("regular");
+        Self::with(shop("regular"), seed, costing)
+    }
+
+    pub fn with(mut x: Shop, seed: u64, costing: Costing) -> Self {
         x.s.set_costing(costing).unwrap();
         let mut products = vec![];
         for (i, tracking) in ["none", "none", "batch", "expiry", "expiry", "serial"]

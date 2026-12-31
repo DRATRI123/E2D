@@ -158,6 +158,18 @@ impl Pg {
                 return Err(Error::Invalid("id"));
             }
         }
+        // The answer of an earlier try may have been lost: the same person goes on where it ended.
+        if let Ok((org, user)) = self.check_password(&login, &b.password).await {
+            let mut client = self.client().await?;
+            let tx = client.transaction().await?;
+            enter(&tx, &org).await?;
+            if (&org, &user) != (&b.org, &b.user) || self.is_ready(&tx, &org).await? {
+                return Err(Error::LoginTaken);
+            }
+            let s = self.start_session(&tx, &org, &user, &b.device).await?;
+            tx.commit().await?;
+            return Ok(Session { empty: true, ..s });
+        }
         let mut client = self.client().await?;
         let tx = client.transaction().await?;
         enter(&tx, &b.org).await?;
@@ -391,6 +403,7 @@ impl Pg {
             kind: kind.into(),
             entity_id: entity.into(),
             reason: String::new(),
+            blind: false,
             ops,
         };
         let done = self.apply_in(tx, &who, &e, Trust::Owner, seq).await?;
