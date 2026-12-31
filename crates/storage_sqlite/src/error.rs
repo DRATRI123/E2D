@@ -58,6 +58,16 @@ pub enum Error {
     OtherBranch,
     #[error("the picture is too large")]
     PictureTooLarge,
+    #[error("the data is in use; try again")]
+    Busy,
+    #[error("choose a longer backup password")]
+    WeakPassword,
+    #[error("set a backup password first")]
+    NoBackupPassword,
+    #[error("wrong backup password or recovery key")]
+    WrongBackupPassword,
+    #[error("the backup file is damaged or is not a backup: {0}")]
+    BackupDamaged(String),
     #[error("wrong PIN; wait {wait_seconds} seconds")]
     WrongPin { wait_seconds: i64 },
     #[error(transparent)]
@@ -113,6 +123,11 @@ impl Error {
             Self::CardNumber => ("card_number", none()),
             Self::OtherBranch => ("other_branch", none()),
             Self::PictureTooLarge => ("picture_too_large", none()),
+            Self::Busy => ("busy", none()),
+            Self::WeakPassword => ("weak_password", none()),
+            Self::NoBackupPassword => ("no_backup_password", none()),
+            Self::WrongBackupPassword => ("wrong_backup_password", none()),
+            Self::BackupDamaged(why) => ("backup_damaged", why.clone()),
             Self::WrongPin { wait_seconds } => ("wrong_pin", wait_seconds.to_string()),
             Self::Calc(e) => match e {
                 CalcError::Empty => ("bill_empty", none()),
@@ -148,3 +163,14 @@ impl Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+impl From<bos_security::backup::BackupError> for Error {
+    fn from(e: bos_security::backup::BackupError) -> Self {
+        use bos_security::backup::BackupError::*;
+        match e {
+            WeakPassword => Self::WeakPassword,
+            WrongSecret => Self::WrongBackupPassword,
+            NotABackup => Self::BackupDamaged("header".into()),
+        }
+    }
+}

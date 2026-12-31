@@ -38,6 +38,8 @@ pub(crate) struct Context {
 }
 
 pub struct Store {
+    pub(crate) path: PathBuf,
+    pub(crate) key: [u8; 32],
     pub(crate) conn: Connection,
     pub(crate) env: Box<dyn Env>,
     pub(crate) ctx: Option<Context>,
@@ -46,13 +48,7 @@ pub struct Store {
 impl Store {
     /// Opens or creates the encrypted database. `key` is 32 random bytes kept by the phone's keystore.
     pub fn open(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<Self> {
-        let mut conn = Connection::open(path)?;
-        let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
-        conn.pragma_update(None, "key", format!("x'{hex}'"))?;
-        conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
-            r.get::<_, i64>(0)
-        })
-        .map_err(|_| Error::CannotOpen)?;
+        let mut conn = open_file(path, key)?;
         // FULL: a saved bill survives a dead battery. The cache is 16 MB, so pages are decrypted less often.
         conn.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA cache_size=-16000;",
@@ -61,6 +57,8 @@ impl Store {
         conn.set_prepared_statement_cache_capacity(64);
         migrate(&mut conn, path, env.now_ms())?;
         let mut store = Self {
+            path: path.into(),
+            key: *key,
             conn,
             env,
             ctx: None,
@@ -106,6 +104,21 @@ impl Store {
         action.tx.commit()?;
         Ok(out)
     }
+}
+
+/// Opens an encrypted file and proves that the key fits.
+pub(crate) fn open_file(path: &Path, key: &[u8; 32]) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "key", format!("x'{}'", hex(key)))?;
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
+        r.get::<_, i64>(0)
+    })
+    .map_err(|_| Error::CannotOpen)?;
+    Ok(conn)
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub(crate) fn make_id(env: &dyn Env) -> String {

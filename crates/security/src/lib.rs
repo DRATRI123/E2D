@@ -1,4 +1,6 @@
-//! App-lock PIN: Argon2id hash and waiting time after wrong tries.
+//! App-lock PIN: Argon2id hash and waiting time after wrong tries. Keys of backup files.
+pub mod backup;
+
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
 
