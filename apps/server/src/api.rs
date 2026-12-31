@@ -274,9 +274,16 @@ struct SignInBody {
     password: String,
     #[serde(default)]
     device_name: String,
+    /// Known already: the same phone signs in again.
+    #[serde(default)]
+    device: String,
 }
 
 async fn sign_in(State(app): Shared, Json(b): Json<SignInBody>) -> Answer<Session> {
+    if !b.device.is_empty() {
+        let again = app.pg.sign_in_again(&b.login, &b.password, &b.device);
+        return Ok(Json(again.await?));
+    }
     Ok(Json(
         app.pg
             .sign_in(&b.login, &b.password, &b.device_name)

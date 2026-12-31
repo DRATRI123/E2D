@@ -47,31 +47,40 @@ fun MoreScreen(open: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val action = rememberAction()
+    fun may(vararg rights: String) = app.team.may(*rights)
     Screen(stringResource(R.string.tab_more), null) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             Setting(stringResource(R.string.money)) {}
-            MenuRow(stringResource(R.string.purchases), stringResource(R.string.purchases_help)) { open("purchases") }
-            MenuRow(stringResource(R.string.counter), stringResource(R.string.counter_help)) { open("counter") }
-            MenuRow(stringResource(R.string.stock), stringResource(R.string.stock_help)) { open("stock") }
-            MenuRow(stringResource(R.string.prices_and_offers), stringResource(R.string.prices_and_offers_help)) { open("prices") }
-            MenuRow(stringResource(R.string.payments), stringResource(R.string.payments_help)) { open("payments") }
-            MenuRow(stringResource(R.string.expenses)) { open("expenses") }
-            MenuRow(stringResource(R.string.reports)) { open("reports") }
-            MenuRow(stringResource(R.string.books), stringResource(R.string.books_help)) { open("books") }
-            MenuRow(stringResource(R.string.gst_returns), stringResource(R.string.gst_returns_help)) { open("gst") }
-            MenuRow(stringResource(R.string.medicines), stringResource(R.string.medicines_help)) { open("medicines") }
-            MenuRow(stringResource(R.string.held_bills)) { open("drafts") }
+            if (may("buy")) MenuRow(stringResource(R.string.purchases), stringResource(R.string.purchases_help)) { open("purchases") }
+            if (may("cash_shift", "sell")) MenuRow(stringResource(R.string.counter), stringResource(R.string.counter_help)) { open("counter") }
+            if (may("adjust_stock", "move_stock", "count_stock")) MenuRow(stringResource(R.string.stock), stringResource(R.string.stock_help)) { open("stock") }
+            if (may("edit_prices")) MenuRow(stringResource(R.string.prices_and_offers), stringResource(R.string.prices_and_offers_help)) { open("prices") }
+            if (may("receive_money", "see_books")) MenuRow(stringResource(R.string.payments), stringResource(R.string.payments_help)) { open("payments") }
+            if (may("expenses", "see_books")) MenuRow(stringResource(R.string.expenses)) { open("expenses") }
+            if (may("see_reports", "sell", "see_books")) MenuRow(stringResource(R.string.reports)) { open("reports") }
+            if (may("see_books")) MenuRow(stringResource(R.string.books), stringResource(R.string.books_help)) { open("books") }
+            if (may("gst")) MenuRow(stringResource(R.string.gst_returns), stringResource(R.string.gst_returns_help)) { open("gst") }
+            if (may("sell", "edit_products")) MenuRow(stringResource(R.string.medicines), stringResource(R.string.medicines_help)) { open("medicines") }
+            if (may("sell")) MenuRow(stringResource(R.string.held_bills)) { open("drafts") }
+            Setting(stringResource(R.string.team)) {}
+            if (!app.demo) MenuRow(stringResource(R.string.server), stringResource(R.string.server_help)) { open("server") }
+            if (may("staff")) MenuRow(stringResource(R.string.staff), stringResource(R.string.staff_help)) { open("staff") }
+            MenuRow(stringResource(R.string.approvals), stringResource(R.string.approvals_help)) { open("approvals") }
+            MenuRow(stringResource(R.string.tasks)) { open("tasks") }
+            MenuRow(stringResource(R.string.attendance)) { open("attendance") }
+            MenuRow(stringResource(R.string.targets)) { open("targets") }
+            if (may("see_activity")) MenuRow(stringResource(R.string.activity), stringResource(R.string.activity_help)) { open("activity") }
             Setting(stringResource(R.string.your_data)) {}
-            if (!app.demo) MenuRow(stringResource(R.string.backup), stringResource(R.string.backup_help)) { open("backup") }
-            MenuRow(stringResource(R.string.import_title), stringResource(R.string.import_help)) { open("import") }
+            if (!app.demo && may("settings")) MenuRow(stringResource(R.string.backup), stringResource(R.string.backup_help)) { open("backup") }
+            if (may("edit_products", "edit_parties")) MenuRow(stringResource(R.string.import_title), stringResource(R.string.import_help)) { open("import") }
             MenuRow(stringResource(R.string.downloads), stringResource(R.string.downloads_help)) { open("downloads") }
-            MenuRow(stringResource(R.string.check_data), stringResource(R.string.check_data_help)) { open("check") }
+            if (app.team.me?.seesEverything != false) MenuRow(stringResource(R.string.check_data), stringResource(R.string.check_data_help)) { open("check") }
             Setting(stringResource(R.string.settings)) {}
-            MenuRow(stringResource(R.string.company_details)) { open("company") }
-            MenuRow(stringResource(R.string.gst_places), stringResource(R.string.gst_places_help)) { open("branches") }
-            MenuRow(stringResource(R.string.bill_design), stringResource(R.string.bill_design_help)) { open("design") }
-            MenuRow(stringResource(R.string.bank_and_upi)) { open("bank") }
-            MenuRow(stringResource(R.string.terms_and_due)) { open("terms") }
+            if (may("settings")) MenuRow(stringResource(R.string.company_details)) { open("company") }
+            if (may("settings")) MenuRow(stringResource(R.string.gst_places), stringResource(R.string.gst_places_help)) { open("branches") }
+            if (may("settings")) MenuRow(stringResource(R.string.bill_design), stringResource(R.string.bill_design_help)) { open("design") }
+            if (may("settings")) MenuRow(stringResource(R.string.bank_and_upi)) { open("bank") }
+            if (may("settings")) MenuRow(stringResource(R.string.terms_and_due)) { open("terms") }
             MenuRow(stringResource(R.string.printer), stringResource(R.string.printer_help)) { open("printer") }
             MenuRow(stringResource(R.string.app_lock), stringResource(if (app.hasPin) R.string.on else R.string.off)) { open("lock") }
             Setting(stringResource(R.string.app_language)) { LanguageChips() }

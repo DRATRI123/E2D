@@ -429,6 +429,7 @@ dependencies = [
 name = "bos-ffi"
 version = "0.1.0"
 dependencies = [
+ "bos-client",
  "bos-compliance-in",
  "bos-documents",
  "bos-domain",

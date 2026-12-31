@@ -18,6 +18,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 bos-domain.workspace = true
+bos-client.workspace = true
 bos-compliance-in.workspace = true
 bos-documents.workspace = true
 bos-reports.workspace = true

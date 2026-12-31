@@ -49,13 +49,22 @@ import uniffi.bos_core.BackupState
 import uniffi.bos_core.DaySales
 import uniffi.bos_core.DocType
 import uniffi.bos_core.Home
+import uniffi.bos_core.LinkState
 import uniffi.bos_core.Month
 import uniffi.bos_core.Product
 
 @Composable
 fun HomeScreen(open: (String) -> Unit) {
     val app = LocalApp.current
-    val state by rememberLoad { read { HomeData(business()?.name.orEmpty(), home(), month(), backupState(), setting("quick").orEmpty()) } }
+    val answers = app.team.may("approve")
+    val state by rememberLoad(answers) {
+        read {
+            HomeData(
+                business()?.name.orEmpty(), home(), month(), backupState(), setting("quick").orEmpty(),
+                if (answers) approvals(true).count { !it.mine } else 0, tasks(true, false).size, myReports("en").map { it.key }.toSet(),
+            )
+        }
+    }
     val ready = (state as? Load.Ready)?.value
     LaunchedEffect(ready != null) { if (ready != null) app.dailyBackup() }
     Screen(ready?.name.orEmpty(), onBack = null) { pad ->
@@ -69,7 +78,12 @@ fun HomeScreen(open: (String) -> Unit) {
     }
 }
 
-private data class HomeData(val name: String, val home: Home, val month: Month, val backup: BackupState, val quick: String)
+private data class HomeData(val name: String, val home: Home, val month: Month, val backup: BackupState, val quick: String, val approvals: Int, val tasks: Int,
+    val reports: Set<String>) {
+    /** A person who may not open the report sees the figure without a way into it. */
+    fun report(key: String, period: String, open: (String) -> Unit): (() -> Unit)? =
+        if (key in reports) ({ open("report/$key/$period") }) else null
+}
 
 @Composable
 private fun HomeContent(d: HomeData, open: (String) -> Unit) {
@@ -85,10 +99,10 @@ private fun HomeContent(d: HomeData, open: (String) -> Unit) {
         Metric(
             stringResource(R.string.sales_today), h.salesToday,
             pluralStringResource(R.plurals.bills, h.billsToday.toInt(), h.billsToday.toInt()),
-        ) { open("report/sales-register/today") }
+            onClick = d.report("sales-register", "today", open))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(stringResource(R.string.received_today), h.receivedToday, null, Modifier.weight(1f)) { open("report/payments/today") }
-            Metric(stringResource(R.string.to_receive), h.receivable, null, Modifier.weight(1f)) { open("report/dues/today") }
+            Metric(stringResource(R.string.received_today), h.receivedToday, null, Modifier.weight(1f), onClick = d.report("payments", "today", open))
+            Metric(stringResource(R.string.to_receive), h.receivable, null, Modifier.weight(1f), onClick = d.report("dues", "today", open))
         }
         Alerts(d, open)
         Create(d.quick, open)
@@ -103,11 +117,12 @@ private fun Alerts(d: HomeData, open: (String) -> Unit) {
     val app = LocalApp.current
     val h = d.home
     if (h.drafts > 0) Alert(stringResource(R.string.held_bills), Tone.Plain, h.drafts.toString()) { open("drafts") }
-    if (d.month.overdue > 0) Alert(stringResource(R.string.overdue), Tone.Bad, rupees(d.month.overdue)) { open("report/dues/today") }
+    if (d.month.overdue > 0) Alert(stringResource(R.string.overdue), Tone.Bad, rupees(d.month.overdue), onClick = d.report("dues", "today", open))
     if (h.lowStock > 0) Alert(
         stringResource(R.string.low_stock), Tone.Warn, pluralStringResource(R.plurals.low_stock_items, h.lowStock.toInt(), h.lowStock.toInt()),
-    ) { open("report/low-stock/today") }
-    if (app.demo) return
+        onClick = d.report("low-stock", "today", open))
+    TeamAlerts(d, open)
+    if (app.demo || !app.team.may("settings")) return
     val last = d.backup.lastMs
     val days = if (last == null) null else (System.currentTimeMillis() - last) / (24 * 60 * 60 * 1000L)
     when {
@@ -118,7 +133,19 @@ private fun Alerts(d: HomeData, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Alert(name: String, tone: Tone, text: String, onClick: () -> Unit) = Panel(onClick = onClick) {
+private fun TeamAlerts(d: HomeData, open: (String) -> Unit) {
+    val info = LocalApp.current.team.info
+    if (d.approvals > 0) Alert(stringResource(R.string.approvals), Tone.Warn, d.approvals.toString()) { open("approvals") }
+    if (d.tasks > 0) Alert(stringResource(R.string.my_tasks), Tone.Plain, d.tasks.toString()) { open("tasks") }
+    if (info == null || info.state == LinkState.OFF) return
+    if (info.refused > 0) Alert(stringResource(R.string.refused), Tone.Bad, info.refused.toString()) { open("refused") }
+    if (info.questions > 0) Alert(stringResource(R.string.questions), Tone.Warn, info.questions.toString()) { open("questions") }
+    if (info.clockOffMs != null) Alert(stringResource(R.string.clock_wrong), Tone.Bad, stringResource(R.string.clock_check)) { open("server") }
+    if (info.problem == "not_signed_in" || info.problem == "removed") Alert(stringResource(R.string.server), Tone.Bad, stringResource(R.string.sign_in_again)) { open("server") }
+}
+
+@Composable
+private fun Alert(name: String, tone: Tone, text: String, onClick: (() -> Unit)?) = Panel(onClick = onClick) {
     Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         StatusChip(name, tone)
         Text(text)
@@ -200,28 +227,28 @@ private fun MonthPanel(d: HomeData, open: (String) -> Unit) {
     Section(stringResource(R.string.this_month))
     Panel {
         Column {
-            Figure(stringResource(R.string.sales), rupees(m.sales)) { open("report/sales-register/month") }
-            Figure(stringResource(R.string.received), rupees(m.received)) { open("report/payments/month") }
-            Figure(stringResource(R.string.expenses), rupees(m.expenses)) { open("report/expenses/month") }
-            Figure(stringResource(R.string.gross_profit), rupees(m.grossProfit)) { open("report/profit-by-bill/month") }
-            Figure(stringResource(R.string.net_profit), rupees(m.netProfit)) { open("report/profit-loss/month") }
+            Figure(stringResource(R.string.sales), rupees(m.sales), onClick = d.report("sales-register", "month", open))
+            Figure(stringResource(R.string.received), rupees(m.received), onClick = d.report("payments", "month", open))
+            m.expenses?.let { Figure(stringResource(R.string.expenses), rupees(it), onClick = d.report("expenses", "month", open)) }
+            m.grossProfit?.let { Figure(stringResource(R.string.gross_profit), rupees(it), onClick = d.report("profit-by-bill", "month", open)) }
+            m.netProfit?.let { Figure(stringResource(R.string.net_profit), rupees(it), onClick = d.report("profit-loss", "month", open)) }
             Figure(stringResource(R.string.new_customers), m.newParties.toString()) { open("parties") }
-            Figure(stringResource(R.string.stock_value), rupees(m.stockValue)) { open("report/stock/month") }
-            if (d.home.advances > 0) Figure(stringResource(R.string.customer_advances), rupees(d.home.advances)) { open("report/dues/month") }
+            m.stockValue?.let { Figure(stringResource(R.string.stock_value), rupees(it), onClick = d.report("stock", "month", open)) }
+            if (d.home.advances > 0) Figure(stringResource(R.string.customer_advances), rupees(d.home.advances), onClick = d.report("dues", "month", open))
         }
     }
-    Muted(stringResource(R.string.profit_help))
+    if (m.netProfit != null) Muted(stringResource(R.string.profit_help))
 }
 
 @Composable
-private fun Figure(label: String, value: String, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween) {
+private fun Figure(label: String, value: String, onClick: (() -> Unit)?) =
+    Row(Modifier.fillMaxWidth().clickable(onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween) {
         Text(label, Modifier.weight(1f))
         Text(value, fontWeight = FontWeight.SemiBold)
     }
 
 @Composable
-private fun Metric(label: String, paise: Long, note: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Metric(label: String, paise: Long, note: String?, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
     Panel(modifier, onClick) {
         Column(Modifier.padding(16.dp)) {
             Muted(label)

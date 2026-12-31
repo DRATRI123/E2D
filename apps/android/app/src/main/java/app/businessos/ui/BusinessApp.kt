@@ -54,6 +54,7 @@ import androidx.navigation.compose.rememberNavController
 import app.businessos.R
 import kotlinx.coroutines.launch
 import uniffi.bos_core.DocType
+import uniffi.bos_core.LinkState
 import uniffi.bos_core.Side
 
 @Composable
@@ -82,6 +83,7 @@ fun BusinessApp() {
             }
             !open -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             app.hasPin && !app.unlocked -> LockScreen()
+            !app.demo && app.team.info?.state == LinkState.LOADING -> FirstLoad()
             !app.hasBusiness -> Onboarding()
             else -> Column {
                 if (app.demo) DemoBanner()
@@ -155,7 +157,7 @@ internal fun Main(nav: NavHostController = rememberNavController()) {
             // On the list of quotations it makes a quotation, and so on. Everywhere else a bill.
             val type = if (route == Tab.Bills.route) listed else DocType.TAX_INVOICE
             val label = if (type == DocType.TAX_INVOICE) stringResource(R.string.new_bill) else type.label()
-            if (onTab && route != "more") ExtendedFloatingActionButton(
+            if (onTab && route != "more" && app.team.may("sell")) ExtendedFloatingActionButton(
                 // The library hides the text from screen readers, so the name is given here.
                 modifier = Modifier.semantics { contentDescription = label },
                 onClick = {
@@ -256,6 +258,21 @@ private fun Routes(nav: NavHostController, pad: PaddingValues, onList: (DocType)
         composable("lock") { LockSettings(back) }
         composable("printer") { PrinterScreen(back) }
         composable("check") { CheckScreen(back) }
+        composable("server") { ServerScreen(back, nav::navigate) }
+        composable("serverbackups") { ServerBackupsScreen(back) }
+        composable("refused") { RefusedScreen(back) }
+        composable("questions") { QuestionsScreen(back, nav::navigate) }
+        composable("held") { HeldScreen(back) }
+        composable("staff") { StaffScreen(back, nav::navigate) }
+        composable("person/{id}") { PersonScreen(it.arg("id"), back) }
+        composable("roles") { RolesScreen(back, nav::navigate) }
+        composable("role/{id}") { RoleScreen(it.arg("id"), back) }
+        composable("devices") { DevicesScreen(back) }
+        composable("approvals") { ApprovalsScreen(back) }
+        composable("attendance") { AttendanceScreen(back) }
+        composable("tasks") { TasksScreen(back) }
+        composable("targets") { TargetsScreen(back) }
+        composable("activity") { ActivityScreen(back) }
         composable("about") { AboutScreen(back) }
     }
 }

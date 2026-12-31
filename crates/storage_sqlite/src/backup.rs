@@ -4,6 +4,7 @@ use crate::db::{Change, Env, hex, open_file, rows_json};
 use crate::setup::put_setting;
 use crate::{Error, Result, Store};
 use bos_security::backup::{HEADER_LEN, Header, new_key, unlock};
+use bos_sync::access::Right;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -228,7 +229,7 @@ pub fn prepare_restore(
 }
 
 impl Store {
-    fn local(&self, key: &str) -> Result<Option<String>> {
+    pub(crate) fn local(&self, key: &str) -> Result<Option<String>> {
         let sql = "SELECT value FROM local_settings WHERE key=?1";
         Ok(self.conn.query_row(sql, [key], |r| r.get(0)).optional()?)
     }
@@ -254,7 +255,8 @@ impl Store {
     }
 
     pub fn backup_job(&self) -> Result<BackupJob> {
-        self.context()?;
+        // The phone of a cashier holds only a part of the business.
+        self.may_look(Right::Settings)?;
         let bytes = |key: &str| -> Result<Vec<u8>> {
             self.local(key)?
                 .and_then(|v| unhex(&v))

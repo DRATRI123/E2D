@@ -6,6 +6,7 @@ use bos_documents::{
     DocStatus, DocType, Extras, PrintBill, PrintCharge, PrintLine, PrintTax, Progress, Side, status,
 };
 use bos_domain::*;
+use bos_sync::access::Right;
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// Lists that the user can open.
@@ -244,7 +245,7 @@ impl Store {
         if t.is_bill() && !cancelled {
             print.left = row.payable_paise - row.paid_paise;
         }
-        let profit_paise = if t.is_bill() {
+        let profit_paise = if t.is_bill() && self.context()?.access.has(Right::SeeCost) {
             let cost: i64 = self.conn.query_row(
                 "SELECT coalesce(sum(cost_paise),0) FROM document_items WHERE document_id=?1",
                 [id],

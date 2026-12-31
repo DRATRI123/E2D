@@ -39,9 +39,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import app.businessos.R
 import java.time.LocalDate
 import uniffi.bos_core.Choice
+import uniffi.bos_core.CoreException
 import uniffi.bos_core.DocType
 import uniffi.bos_core.formatMoney
 import uniffi.bos_core.formatQuantity
@@ -343,10 +344,13 @@ fun ErrorBox(error: Throwable?, modifier: Modifier = Modifier) {
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, null)
-            Spacer(Modifier.width(12.dp))
-            Text(text)
+        Column {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, null)
+                Spacer(Modifier.width(12.dp))
+                Text(text)
+            }
+            if (error is CoreException.NotAllowed) AskApproval(error)
         }
     }
 }

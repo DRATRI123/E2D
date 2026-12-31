@@ -2,6 +2,7 @@
 use crate::reports::SALES;
 use crate::{Result, Store};
 use bos_domain::{Date, Paise};
+use bos_sync::access::Right;
 use rusqlite::params;
 
 /// The whole business, with all its places.
@@ -32,16 +33,17 @@ pub struct Home {
 pub struct Month {
     pub sales: Paise,
     /// Bills of suppliers minus returns.
-    pub purchases: Paise,
+    /// None in this and the other amounts: this person may not see it.
+    pub purchases: Option<Paise>,
     pub received: Paise,
-    pub expenses: Paise,
+    pub expenses: Option<Paise>,
     pub new_parties: i64,
-    pub stock_value: Paise,
+    pub stock_value: Option<Paise>,
     /// Unpaid bills whose due date has passed, at any time.
     pub overdue: Paise,
     /// Sales without tax minus the cost of the goods sold.
-    pub gross_profit: Paise,
-    pub net_profit: Paise,
+    pub gross_profit: Option<Paise>,
+    pub net_profit: Option<Paise>,
 }
 
 impl Store {
@@ -103,7 +105,10 @@ impl Store {
         let first: Date = format!("{}-01", &today.to_string()[..7]).parse()?;
         let (from, to) = (first.to_string(), today.to_string());
         let mut m = Month::default();
-        (m.received, m.expenses) = self.money_between(first, today)?;
+        let see = |r: Right| c.access.has(r);
+        let (received, expenses) = self.money_between(first, today)?;
+        m.received = received;
+        m.expenses = (see(Right::Expenses) || see(Right::SeeBooks)).then_some(expenses);
         m.sales = self.conn.query_row(
             &format!(
                 "SELECT coalesce(sum(CASE d.doc_type WHEN 'credit_note' THEN -d.payable_paise ELSE d.payable_paise END),0)
@@ -113,13 +118,14 @@ impl Store {
             [&c.org, &from, &to],
             |r| r.get(0),
         )?;
-        m.purchases = self.conn.query_row(
+        let purchases = self.conn.query_row(
             "SELECT coalesce(sum(CASE d.doc_type WHEN 'purchase_return' THEN -d.payable_paise ELSE d.payable_paise END),0)
              FROM documents d JOIN document_status s ON s.document_id=d.id WHERE d.org_id=?1 AND d.doc_date BETWEEN ?2 AND ?3
                AND +d.doc_type IN ('purchase_invoice','purchase_return') AND s.cancelled_ms IS NULL",
             [&c.org, &from, &to],
             |r| r.get(0),
         )?;
+        m.purchases = see(Right::SeeCost).then_some(purchases);
         m.overdue = self.conn.query_row(
             "SELECT coalesce(sum(d.payable_paise-s.paid_paise),0) FROM documents d
              JOIN document_status s ON s.document_id=d.id
@@ -128,18 +134,24 @@ impl Store {
             [&c.org, &to],
             |r| r.get(0),
         )?;
-        m.stock_value = -self.balance("1200")?;
+        if see(Right::SeeCost) && see(Right::SeeBooks) {
+            m.stock_value = Some(-self.balance("1200")?);
+        }
         let start_ms = first.days() * 86_400_000 - i64::from(c.tz_offset_min) * 60_000;
         m.new_parties = self.conn.query_row(
             "SELECT count(*) FROM parties WHERE org_id=?1 AND archived=0 AND created_ms>=?2",
             params![c.org, start_ms],
             |r| r.get(0),
         )?;
-        for (code, kind, amount) in self.profit_lines(first, today)? {
-            m.net_profit += amount;
-            if kind == "income" || code == "5000" {
-                m.gross_profit += amount;
+        if self.sees_everything()? {
+            let (mut gross, mut net) = (0, 0);
+            for (code, kind, amount) in self.profit_lines(first, today)? {
+                net += amount;
+                if kind == "income" || code == "5000" {
+                    gross += amount;
+                }
             }
+            (m.gross_profit, m.net_profit) = (Some(gross), Some(net));
         }
         Ok(m)
     }

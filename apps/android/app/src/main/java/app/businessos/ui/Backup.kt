@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import uniffi.bos_core.BackupInfo
 import uniffi.bos_core.CoreException
 
-private fun time(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
+internal fun time(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
 @Composable
 fun BackupScreen(onBack: () -> Unit, open: (String) -> Unit) {
@@ -125,7 +125,7 @@ private fun PasswordDialog(onClose: () -> Unit, onSave: suspend (String) -> Unit
 }
 
 @Composable
-private fun Secret(value: String, onChange: (String) -> Unit, label: String) = OutlinedTextField(
+internal fun Secret(value: String, onChange: (String) -> Unit, label: String) = OutlinedTextField(
     value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password),

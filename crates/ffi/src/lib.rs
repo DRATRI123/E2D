@@ -3,6 +3,7 @@ mod books;
 mod files;
 mod remote;
 mod remote_more;
+mod team;
 mod tools;
 mod types;
 
@@ -38,6 +39,8 @@ pub struct Core {
     store: Mutex<Store>,
     path: PathBuf,
     key: [u8; 32],
+    line: Mutex<Option<(String, Arc<bos_client::Client>)>>,
+    syncing: Mutex<()>,
 }
 
 type Cursor = Option<Vec<String>>;
@@ -77,6 +80,8 @@ impl Core {
             store: Mutex::new(store),
             path,
             key,
+            line: Mutex::new(None),
+            syncing: Mutex::new(()),
         }))
     }
 
@@ -377,6 +382,10 @@ impl Core {
     }
     pub fn draft(&self, id: String) -> Result<BillInput> {
         Ok(self.lock().draft(&id)?)
+    }
+    /// Goes on with the held bill of another phone.
+    pub fn take_draft(&self, id: String) -> Result<()> {
+        Ok(self.lock().take_draft(&id)?)
     }
     pub fn delete_draft(&self, id: String) -> Result<()> {
         Ok(self.lock().delete_draft(&id)?)

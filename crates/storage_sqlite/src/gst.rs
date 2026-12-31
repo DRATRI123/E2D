@@ -11,6 +11,7 @@ use bos_compliance_in::{Registration, state};
 use bos_documents::{Contact, DocType};
 use bos_domain::{Date, Paise};
 use bos_reports::{Cell, Column, Kind, Report, Row};
+use bos_sync::access::Right;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -218,6 +219,7 @@ impl Store {
 
     /// File for the "Upload JSON" page of GSTR-1, its totals and what is still missing.
     pub fn gstr1(&self, from: Date, to: Date) -> Result<GstFile> {
+        self.may_look(Right::Gst)?;
         let gstin = self.return_period(from, to)?;
         let c = self.context()?;
         let (a, b) = (from.to_string(), to.to_string());
@@ -311,6 +313,7 @@ impl Store {
 
     /// Working for GSTR-3B. It is typed into the portal by hand, after comparing it with GSTR-2B.
     pub fn gstr3b(&self, from: Date, to: Date) -> Result<Report> {
+        self.may_look(Right::Gst)?;
         let gstin = self.return_period(from, to)?;
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(

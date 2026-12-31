@@ -292,6 +292,31 @@ impl Pg {
         Ok(s)
     }
 
+    /// The same person goes on with the same device, after its sign-in ran out. A removed device
+    /// stays removed: it can only hand over what it still has.
+    pub async fn sign_in_again(
+        &self,
+        login: &str,
+        password: &str,
+        device: &str,
+    ) -> Result<Session> {
+        let (org, user) = self.check_password(login, password).await?;
+        let mut client = self.client().await?;
+        let tx = client.transaction().await?;
+        enter(&tx, &org).await?;
+        let sql = "SELECT user_id=$3 FROM devices WHERE org_id=$1 AND id=$2";
+        let own = tx.query_opt(sql, &[&org, &device, &user]).await?;
+        let own: Option<bool> = own.ok_or(Error::NotFound)?.get(0);
+        if own != Some(true) {
+            return Err(Error::NotAllowed);
+        }
+        let sql = "UPDATE srv.sessions SET ended_ms=$3 WHERE org_id=$1 AND device_id=$2 AND ended_ms IS NULL";
+        tx.execute(sql, &[&org, &device, &self.now()]).await?;
+        let s = self.start_session(&tx, &org, &user, device).await?;
+        tx.commit().await?;
+        Ok(s)
+    }
+
     async fn check_password(&self, login: &str, password: &str) -> Result<(String, String)> {
         let login = clean_login(login).map_err(|_| Error::WrongPassword)?;
         let now = self.now();

@@ -95,6 +95,12 @@ impl Core {
         Ok(ReportView::new(self.make_report(&query)?, language(&lang)))
     }
 
+    /// The reports that this person may open.
+    pub fn my_reports(&self, lang: String) -> Result<Vec<ReportName>> {
+        let all = self.lock().my_reports()?.into_iter();
+        Ok(all.map(|r| report_name(r, &lang)).collect())
+    }
+
     /// Writes the whole report to a file. `format` is pdf, xlsx or csv; `made` is the time as text.
     pub fn report_file(
         &self,
@@ -194,15 +200,19 @@ impl Core {
     }
 }
 
+fn report_name(r: s::ReportInfo, lang: &str) -> ReportName {
+    ReportName {
+        key: r.key.into(),
+        title: language(lang).text(r.key),
+        group: language(lang).text(r.group),
+        has_period: r.has_period,
+    }
+}
+
 #[uniffi::export]
 pub fn report_names(lang: String) -> Vec<ReportName> {
-    let name = |r: s::ReportInfo| ReportName {
-        key: r.key.into(),
-        title: language(&lang).text(r.key),
-        group: language(&lang).text(r.group),
-        has_period: r.has_period,
-    };
-    s::report_list().into_iter().map(name).collect()
+    let all = s::report_list().into_iter();
+    all.map(|r| report_name(r, &lang)).collect()
 }
 
 #[uniffi::export]

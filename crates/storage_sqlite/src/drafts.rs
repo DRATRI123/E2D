@@ -14,6 +14,9 @@ pub struct DraftRow {
     pub title: String,
     pub payable_paise: Paise,
     pub updated_ms: i64,
+    /// Made on this device. Another one has to be taken over first.
+    pub mine: bool,
+    pub person: String,
 }
 
 impl Store {
@@ -54,15 +57,18 @@ impl Store {
     pub fn drafts(&self) -> Result<Vec<DraftRow>> {
         let c = self.context()?;
         let mut st = self.conn.prepare_cached(
-            "SELECT id,kind,title,payable_paise,updated_ms FROM drafts WHERE org_id=?1 ORDER BY updated_ms DESC",
+            "SELECT d.id,d.kind,d.title,d.payable_paise,d.updated_ms,d.device_id=?2,coalesce(u.name,'') FROM drafts d
+             LEFT JOIN users u ON u.id=d.user_id WHERE d.org_id=?1 ORDER BY d.device_id<>?2,d.updated_ms DESC",
         )?;
-        let rows = st.query_map([&c.org], |r| {
+        let rows = st.query_map([&c.org, &c.device], |r| {
             Ok(DraftRow {
                 id: r.get(0)?,
                 doc_type: DocType::parse(&r.get::<_, String>(1)?).unwrap_or(DocType::TaxInvoice),
                 title: r.get(2)?,
                 payable_paise: r.get(3)?,
                 updated_ms: r.get(4)?,
+                mine: r.get(5)?,
+                person: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

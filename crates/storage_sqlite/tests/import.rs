@@ -185,5 +185,5 @@ fn demo_business_is_complete_and_sound() {
         h.sales_today > 0 && h.receivable > 0 && h.low_stock > 0 && h.payable > 0,
         "{h:?}"
     );
-    assert!(x.s.month().unwrap().net_profit != 0);
+    assert!(x.s.month().unwrap().net_profit != Some(0));
 }

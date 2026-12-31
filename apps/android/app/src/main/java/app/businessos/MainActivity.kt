@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import app.businessos.device.planSync
 import app.businessos.ui.BusinessApp
 import app.businessos.ui.BusinessTheme
 import app.businessos.ui.LocalApp
@@ -31,10 +32,13 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         // Counts time in deep sleep too, and cannot be changed by setting the clock.
         if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+        state.team.stop()
+        if (!state.demo) planSync(this, state.team.linked, (state.team.info?.waiting ?: 0) > 0)
     }
 
     override fun onStart() {
         super.onStart()
         if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > AWAY_MS) state.unlocked = false
+        state.team.start()
     }
 }

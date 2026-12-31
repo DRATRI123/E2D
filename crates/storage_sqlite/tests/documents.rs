@@ -918,7 +918,7 @@ fn reports_agree(x: &Shop, parties: &[String]) {
     );
     let month = x.s.month().unwrap();
     let net = sum(&get("profit-loss"), "amount");
-    assert_eq!(month.net_profit, net);
+    assert_eq!(month.net_profit, Some(net));
     let home = x.s.home().unwrap();
     assert_eq!(
         (home.receivable, home.advances),
@@ -1007,7 +1007,7 @@ fn statement_and_periods() {
     let m = x.s.month().unwrap();
     assert_eq!(
         (m.sales, m.gross_profit, m.received),
-        (52_500, 50_000 - 30_000, 20_000)
+        (52_500, Some(50_000 - 30_000), 20_000)
     );
 }
 

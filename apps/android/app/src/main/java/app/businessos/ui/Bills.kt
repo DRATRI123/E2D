@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -126,6 +127,7 @@ fun BillStatusChip(row: BillRow) {
 fun DraftsScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
+    var taking by remember { mutableStateOf<String?>(null) }
     val state by rememberLoad { read { drafts() } }
     Screen(stringResource(R.string.held_bills), onBack) { pad ->
         LazyColumn(Modifier.padding(pad)) {
@@ -135,13 +137,22 @@ fun DraftsScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     EmptyBox(R.drawable.ic_bill, stringResource(R.string.nothing_here), stringResource(R.string.held_bills_text))
                 }
             } else items(rows, key = { it.id }) { d ->
-                ListRow(d.title.ifEmpty { stringResource(R.string.walk_in) }, d.docType.label(), {
-                    scope.launch {
+                val place = if (d.mine) "" else " · " + stringResource(R.string.on_other_phone, d.person)
+                ListRow(d.title.ifEmpty { stringResource(R.string.walk_in) }, d.docType.label() + place, {
+                    if (!d.mine) taking = d.id
+                    else scope.launch {
                         app.cart.resume(d.id)
                         open("newbill")
                     }
                 }) { Text(rupees(d.payablePaise)) }
             }
         }
+    }
+    taking?.let { id ->
+        Ask(stringResource(R.string.take_over), stringResource(R.string.take_over), { taking = null }, onYes = {
+            app.write { takeDraft(id) }
+            app.cart.resume(id)
+            open("newbill")
+        }) { Text(stringResource(R.string.take_over_text)) }
     }
 }

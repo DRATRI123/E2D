@@ -2,6 +2,7 @@
 mod net;
 use bos_documents::DocStatus;
 use bos_storage_sqlite::*;
+use net::server::PASSWORD;
 use net::server::common::compare::{compare, dump};
 use net::server::common::*;
 use net::*;
@@ -57,6 +58,7 @@ fn a_big_discount_needs_an_approval() {
         (entity.as_str(), needs[0].amount),
         (cheap.id.as_str(), 4000)
     );
+    let needs: Vec<AskedNeed> = needs.into_iter().map(Into::into).collect();
     let ask = till
         .s()
         .ask_approval(&entity, &needs, "Soap for 60", "Old customer")
@@ -311,6 +313,42 @@ fn a_removed_phone_brings_its_bills_to_the_owner() {
 }
 
 /// A phone without network for 90 days sends all its work and gets all the others did.
+#[test]
+fn a_phone_signs_in_again_as_itself() {
+    let net = Net::start();
+    let (x, p) = soap(100, 50);
+    let owner = net.first(x, "asha");
+    let till = net.staff(&owner, "Ravi", "cashier", 3);
+    let row = sell(&till, &p, 100);
+    // The server forgot all sign-ins.
+    net.rt.block_on(async {
+        let raw = net.server.raw().await;
+        raw.batch_execute("SET ROLE bos_app; UPDATE srv.sessions SET ended_ms=1")
+            .await
+            .unwrap();
+    });
+    assert_eq!(till.try_sync().unwrap_err().code(), "not_signed_in");
+    let again = |login: &str, password: &str| {
+        let p = bos_client::Person {
+            login: login.into(),
+            password: password.into(),
+        };
+        bos_client::sign_in_again(&till.store, &till.client, &p)
+    };
+    assert_eq!(
+        again("ravi", "wrong password").unwrap_err().code(),
+        "wrong_password"
+    );
+    // Another person does not take over the phone of Ravi.
+    assert_eq!(again("asha", PASSWORD).unwrap_err().code(), "not_allowed");
+    again("ravi", PASSWORD).unwrap();
+    till.sync();
+    bos_client::sign_in_again(&owner.store, &owner.client, &who("asha")).unwrap();
+    owner.sync();
+    assert_eq!(owner.s().bill(&row.id).unwrap().row.number, row.number);
+    assert_eq!(owner.s().devices().unwrap().len(), 2);
+}
+
 #[test]
 fn ninety_days_offline() {
     let net = Net::start();

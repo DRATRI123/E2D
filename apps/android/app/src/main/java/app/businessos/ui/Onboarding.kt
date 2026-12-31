@@ -98,10 +98,15 @@ fun Onboarding() {
     val myShop = stringResource(R.string.my_shop)
     var b by rememberSaveable(stateSaver = BusinessSaver) { mutableStateOf(EMPTY) }
     var restoring by rememberSaveable { mutableStateOf(false) }
+    var joining by rememberSaveable { mutableStateOf(false) }
     ClearErrorOn(action, b)
     if (restoring) {
         BackHandler { restoring = false }
         return RestoreScreen({ restoring = false }) { restoring = false }
+    }
+    if (joining) {
+        BackHandler { joining = false }
+        return ConnectScreen(true, { joining = false }) { joining = false }
     }
     FormScreen(stringResource(R.string.app_name), null, bottom = {
         BottomArea {
@@ -117,6 +122,8 @@ fun Onboarding() {
         LanguageChips()
         BusinessFields(b, full = false) { b = it }
         Section(stringResource(R.string.other_ways))
+        SecondButton(stringResource(R.string.join_business), Modifier.fillMaxWidth()) { joining = true }
+        Muted(stringResource(R.string.join_help))
         SecondButton(stringResource(R.string.restore_from_file), Modifier.fillMaxWidth()) { restoring = true }
         SecondButton(stringResource(R.string.open_demo), Modifier.fillMaxWidth(), !action.busy) { action.run { app.openDemo() } }
         Muted(stringResource(R.string.open_demo_help))

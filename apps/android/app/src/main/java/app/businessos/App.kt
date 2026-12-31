@@ -64,6 +64,7 @@ class AppState(private val app: Context) {
     private var backingUp = false
     val cart = Cart(this)
     val purchase = PurchaseDesk(this)
+    val team = Team(this, work)
 
     suspend fun open() {
         if (core != null) return
@@ -86,7 +87,12 @@ class AppState(private val app: Context) {
         return withContext(Dispatchers.IO) { c.block() }
     }
 
-    suspend fun <T> write(block: Core.() -> T): T = finish { read(block).also { refresh() } }
+    suspend fun <T> write(block: Core.() -> T): T = finish {
+        read(block).also {
+            refresh()
+            team.changed()
+        }
+    }
 
     /** Runs to its end even when the user leaves the screen in the middle. */
     suspend fun <T> finish(block: suspend () -> T): T = work.async { block() }.await()
@@ -94,7 +100,20 @@ class AppState(private val app: Context) {
     private suspend fun refresh() {
         hasPin = read { hasPin() }
         hasBusiness = read { business() } != null
+        team.refresh()
         version++
+    }
+
+    /** An empty file for work in between. The one who asks for it deletes it. */
+    internal fun workFile(): File = File.createTempFile("backup", null, File(app.cacheDir, "backup").apply { mkdirs() })
+
+    /** Changes of other phones arrived. */
+    internal suspend fun changedByOthers() = refresh()
+
+    /** Sets the data of this phone aside and starts empty, to join a business on a server. */
+    suspend fun startEmpty() = finish {
+        read { startEmpty() }
+        afterSwap()
     }
 
     /** Files changed that the core does not know about. */
@@ -169,8 +188,7 @@ class AppState(private val app: Context) {
 
     /** Writes a checked backup and hands it to [keep]; only then it counts as the last backup. */
     suspend fun backup(keep: suspend (File, BackupInfo) -> Unit): BackupInfo = finish {
-        val dir = File(app.cacheDir, "backup").apply { mkdirs() }
-        val file = File.createTempFile("backup", null, dir)
+        val file = workFile()
         try {
             val info = read { backup(file.path) }
             keep(file, info)

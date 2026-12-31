@@ -182,7 +182,7 @@ private fun ProductFields(title: String, data: ProductData, onBack: () -> Unit, 
             }
             Field(low, { low = it }, stringResource(R.string.low_stock_at), type = KeyboardType.Decimal, suffix = unit)
         }
-        MoneyField(cost, { cost = it }, stringResource(R.string.purchase_price), help = stringResource(R.string.purchase_price_help))
+        if (app.team.may("see_cost")) MoneyField(cost, { cost = it }, stringResource(R.string.purchase_price), help = stringResource(R.string.purchase_price_help))
         if (old != null && open != null) {
             if (medicines) SecondButton(stringResource(R.string.medicine_details)) { open("medicine/${old.id}") }
             Attachments("product", old.id)

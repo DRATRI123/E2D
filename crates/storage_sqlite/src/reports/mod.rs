@@ -11,6 +11,7 @@ use crate::{Error, Result, Store};
 use bos_documents::Side;
 use bos_domain::{Date, Paise};
 use bos_reports::{Cell, Column, Kind, Report, Row};
+use bos_sync::access::Right;
 use rusqlite::types::ValueRef;
 
 /// Documents that count as sales; credit notes are subtracted.
@@ -118,6 +119,11 @@ pub fn report_list() -> Vec<ReportInfo> {
     GROUPS.iter().flat_map(of).collect()
 }
 
+fn group_of(key: &str) -> &'static str {
+    let holds = |g: &&(&str, &[Def])| g.1.iter().any(|d| d.key == key);
+    GROUPS.iter().find(holds).map_or("", |g| g.0)
+}
+
 fn cell(kind: Kind, v: ValueRef) -> Result<Cell> {
     Ok(match (kind, v) {
         (_, ValueRef::Null) => Cell::Empty,
@@ -171,6 +177,20 @@ fn total(d: &Def, rows: &[Row]) -> Vec<Cell> {
 }
 
 impl Store {
+    /// The reports that this person may open.
+    pub fn my_reports(&self) -> Result<Vec<ReportInfo>> {
+        let who = self.context()?.access;
+        Ok(report_list()
+            .into_iter()
+            .filter(|r| {
+                let d = all().find(|d| d.key == r.key);
+                let titles: Vec<&str> =
+                    d.map_or(vec![], |d| d.columns.iter().map(|c| c.0).collect());
+                crate::see::missing_for(&who, r.group, r.key, &titles).is_none()
+            })
+            .collect())
+    }
+
     fn rows(&self, d: &Def, from: Date, to: Date) -> Result<Vec<Row>> {
         let c = self.context()?;
         let sql = d
@@ -244,6 +264,8 @@ impl Store {
         if from > to {
             return Err(Error::Invalid("period"));
         }
+        let titles: Vec<&str> = d.columns.iter().map(|c| c.0).collect();
+        self.may_open_report(group_of(key), key, &titles)?;
         if key == medicine::REGISTER {
             self.log_health("register", &format!("{from} {to}"))?;
         }
@@ -253,11 +275,27 @@ impl Store {
             let before = self.rows(d, from.add_days(-days), from.add_days(-1))?;
             r.previous = total(d, &before);
         }
+        if !self.context()?.access.has(Right::SeeCost)
+            && let Some(at) = titles.iter().position(|c| *c == "stock-value")
+        {
+            r.columns.remove(at);
+            for cells in [&mut r.totals, &mut r.previous] {
+                if at < cells.len() {
+                    cells.remove(at);
+                }
+            }
+            for row in &mut r.rows {
+                row.cells.remove(at);
+            }
+        }
         Ok(r)
     }
 
     /// Everything that the owner may want to take along, one table for each kind of record.
     pub fn export_tables(&self) -> Result<Vec<Report>> {
+        self.may_look(Right::Export)?;
+        self.may_look(Right::SeeCost)?;
+        self.may_look(Right::SeeBooks)?;
         let (from, to) = ("2000-01-01".parse()?, self.today());
         let expenses = all().filter(|d| {
             [
@@ -317,6 +355,7 @@ impl Store {
 
     /// One account of the books: cash book, bank book or any other ledger.
     pub fn account_statement(&self, account: &str, from: Date, to: Date) -> Result<Report> {
+        self.may_look(Right::SeeBooks)?;
         let a = self
             .accounts()?
             .into_iter()

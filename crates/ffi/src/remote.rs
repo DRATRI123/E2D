@@ -348,6 +348,8 @@ pub struct DraftRow {
     pub title: String,
     pub payable_paise: i64,
     pub updated_ms: i64,
+    pub mine: bool,
+    pub person: String,
 }
 
 pub type NoteLine = s::NoteLine;
@@ -479,16 +481,16 @@ pub type Month = s::Month;
 #[uniffi::remote(Record)]
 pub struct Month {
     pub sales: i64,
-    pub purchases: i64,
+    pub purchases: Option<i64>,
     pub received: i64,
-    pub expenses: i64,
+    pub expenses: Option<i64>,
     pub new_parties: i64,
-    pub stock_value: i64,
+    pub stock_value: Option<i64>,
     /// Unpaid bills whose due date has passed, at any time.
     pub overdue: i64,
     /// Sales without tax minus the cost of the goods sold.
-    pub gross_profit: i64,
-    pub net_profit: i64,
+    pub gross_profit: Option<i64>,
+    pub net_profit: Option<i64>,
 }
 
 pub type ImportRun = s::ImportRun;

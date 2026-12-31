@@ -3,6 +3,7 @@ package app.businessos.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -15,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.businessos.AppState
 import app.businessos.R
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -121,6 +123,7 @@ fun errorText(context: Context, e: Throwable): String {
     if (e is java.io.IOException) return context.getString(R.string.err_file, e.message.orEmpty())
     if (e is ActivityNotFoundException) return context.getString(R.string.err_no_picker)
     if (e is SecurityException) return context.getString(R.string.err_no_access)
+    if (e is CoreException.NotAllowed) return context.getString(R.string.why_not_allowed)
     if (e !is CoreException.Failed) return context.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
     @StringRes val id = when (e.code) {
         "cannot_open" -> R.string.err_cannot_open
@@ -209,6 +212,24 @@ fun errorText(context: Context, e: Throwable): String {
         "vehicle_missing" -> R.string.err_vehicle_missing
         "transport_paper_missing" -> R.string.err_transport_paper_missing
         "not_found" -> R.string.err_not_found
+        "not_allowed" -> R.string.why_not_allowed
+        "other_device" -> R.string.err_other_device
+        "still_loading" -> R.string.err_still_loading
+        "not_sent" -> R.string.err_not_sent
+        "already_set_up" -> R.string.err_already_set_up
+        "offline", "server_down" -> R.string.err_offline
+        "other_server" -> R.string.err_other_server
+        "bad_address" -> R.string.err_bad_address
+        "not_linked" -> R.string.err_not_linked
+        "not_signed_in" -> R.string.err_not_signed_in
+        "removed" -> R.string.phone_removed_text
+        "wrong_password" -> R.string.err_wrong_login
+        "too_many_tries" -> R.string.err_too_many_tries
+        "bad_code" -> R.string.err_bad_code
+        "login_taken" -> R.string.err_login_taken
+        "not_ready" -> R.string.err_not_ready
+        "newer_app" -> R.string.err_newer_app
+        "bad_change", "internal" -> R.string.err_server_fault
         else -> return context.getString(R.string.err_other, "${e.code} ${e.detail}")
     }
     return context.getString(id, e.detail)
@@ -285,5 +306,11 @@ private fun fieldName(context: Context, field: String): String = when (field) {
     "prescriber" -> R.string.prescriber
     "prescriber_address" -> R.string.prescriber_address
     "prescribed_on" -> R.string.prescribed_on
+    "login" -> R.string.login_name
+    "password" -> R.string.password
+    "role" -> R.string.role
+    "title" -> R.string.what_to_do
+    "person", "user" -> R.string.person
+    "branch" -> R.string.branch
     else -> null
 }?.let(context::getString) ?: field

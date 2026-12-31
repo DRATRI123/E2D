@@ -123,6 +123,16 @@ pub fn join(
     Ok(lock(store).start_loading(&code.address, &code.fingerprint, &s, &hello)?)
 }
 
+/// The sign-in of this phone ran out. It goes on as the same device with everything it has.
+pub fn sign_in_again(store: &Mutex<Store>, client: &Client, p: &Person) -> Result<()> {
+    let device = lock(store).connection()?.device;
+    let body = json!({ "login": p.login, "password": p.password, "device": device });
+    let s: Session = client.post("/v1/sign-in", "", &body)?;
+    Ok(lock(store).put_tokens(&s.access_token, &s.refresh_token)?)
+}
+
+static RENEW: Mutex<()> = Mutex::new(());
+
 /// Sends requests as the signed-in person, and renews the sign-in when it ran out.
 pub struct Signed<'a> {
     store: &'a Mutex<Store>,
@@ -139,6 +149,12 @@ impl<'a> Signed<'a> {
         match ask(&c.access_token) {
             Err(Fault::Server(code)) if code == "not_signed_in" => {}
             other => return other,
+        }
+        // Two requests must not use the same renewal: the server would take the second for a thief.
+        let _one = RENEW.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = lock(self.store).connection()?;
+        if now.access_token != c.access_token {
+            return ask(&now.access_token);
         }
         let s: Session = self.client.post(
             "/v1/refresh",

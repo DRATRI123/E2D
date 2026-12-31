@@ -94,6 +94,16 @@ pub struct QuestionRow {
     pub created_ms: i64,
 }
 
+impl From<Need> for AskedNeed {
+    fn from(n: Need) -> Self {
+        Self {
+            right: n.right.code(),
+            what: n.what.into(),
+            amount: n.amount,
+        }
+    }
+}
+
 fn plain(v: &str) -> String {
     match serde_json::from_str::<Value>(v) {
         Ok(Value::String(s)) => s,
@@ -320,6 +330,10 @@ impl Store {
         })
     }
 
+    pub fn role_codes() -> Vec<String> {
+        Role::ALL.iter().map(|r| r.code()).collect()
+    }
+
     /// Rights and limits that a role of the app comes with, to show them and to start an own role.
     pub fn role_access(role: &str) -> Result<(Vec<String>, Limits)> {
         let role = Role::parse(role).ok_or(Error::Invalid("role"))?;
@@ -386,13 +400,16 @@ impl Store {
     pub fn ask_approval(
         &mut self,
         entity: &str,
-        needs: &[Need],
+        needs: &[AskedNeed],
         title: &str,
         reason: &str,
     ) -> Result<String> {
         let (title, reason) = (clean(title), clean(reason));
         if needs.is_empty() || title.is_empty() {
             return Err(Error::Required("reason"));
+        }
+        if needs.iter().any(|n| Right::parse(&n.right).is_none()) {
+            return Err(Error::Invalid("right"));
         }
         let needs = serde_json::to_string(needs)?;
         self.action(|a| {

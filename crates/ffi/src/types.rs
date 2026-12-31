@@ -12,10 +12,35 @@ pub enum CoreError {
     /// `code` selects the translated message; `detail` fills its gap.
     #[error("{code}: {detail}")]
     Failed { code: String, detail: String },
+    /// The person lacks a right. Somebody with more rights can allow it with an approval.
+    #[error("not_allowed")]
+    NotAllowed {
+        entity: String,
+        needs: Vec<s::AskedNeed>,
+    },
+}
+
+impl From<bos_client::Fault> for CoreError {
+    fn from(e: bos_client::Fault) -> Self {
+        let code = e.code();
+        match e {
+            bos_client::Fault::Store(e) => e.into(),
+            _ => Self::Failed {
+                code,
+                detail: String::new(),
+            },
+        }
+    }
 }
 
 impl From<s::Error> for CoreError {
     fn from(e: s::Error) -> Self {
+        if let s::Error::NotAllowed { entity, needs } = e {
+            return Self::NotAllowed {
+                entity,
+                needs: crate::list(needs),
+            };
+        }
         let (code, detail) = e.code();
         Self::Failed {
             code: code.into(),

@@ -259,7 +259,7 @@ fn a_cashier_never_learns_the_cost() {
     loop {
         let v: serde_json::Value = till
             .signed()
-            .get(&format!("/v1/changes?after={after}"))
+            .get(&format!("/v1/changes?after={after}&loading=true"))
             .unwrap();
         said += &v.to_string();
         after = v["next"].as_i64().unwrap();
@@ -305,6 +305,36 @@ fn a_cashier_never_learns_the_cost() {
     assert_eq!(cost("1200"), 9 * 12_345);
     assert_eq!(owner.s().check_data().unwrap(), []);
     assert_eq!(till.s().check_data().unwrap(), []);
+    // The phone shows no wrong profit instead: it shows none.
+    let today = till.s().today();
+    let month = till.s().month().unwrap();
+    assert_eq!(
+        (month.sales, month.gross_profit, month.stock_value),
+        (21_000, None, None)
+    );
+    assert_eq!(till.s().bill(&bill.id).unwrap().profit_paise, None);
+    let open: Vec<&str> = till
+        .s()
+        .my_reports()
+        .unwrap()
+        .iter()
+        .map(|r| r.key)
+        .collect();
+    assert_eq!(open, ["payments", "dues"]);
+    for r in report_list() {
+        let got = till.s().report(r.key, today, today, true);
+        assert_eq!(got.is_ok(), open.contains(&r.key), "{}", r.key);
+    }
+    assert!(till.s().export_tables().is_err());
+    assert!(till.s().backup_job().is_err());
+    // Loading everything again brings no cost either.
+    till.s().load_again().unwrap();
+    till.sync();
+    let all: i64 = till
+        .raw()
+        .query_row("SELECT (SELECT coalesce(sum(cost_paise),0) FROM document_items)+(SELECT coalesce(sum(abs(value_paise)),0) FROM inventory_movements)", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(all, 0);
     // The cost entry of the own bill does not come back either.
     assert_eq!(
         sum(

@@ -101,6 +101,8 @@ pub struct RefusedRow {
 /// Everything the client needs to talk to the server.
 #[derive(Debug, Clone, Default)]
 pub struct Connected {
+    /// This device, also while the business is still loading.
+    pub device: String,
     pub server: String,
     /// SHA-256 of the certificate, for a server with its own certificate.
     pub pin: String,
@@ -152,6 +154,7 @@ impl Store {
     pub fn connection(&self) -> Result<Connected> {
         let get = |k: &str| Ok::<_, Error>(text(&self.conn, k)?.unwrap_or_default());
         Ok(Connected {
+            device: self.local("device_id")?.unwrap_or_default(),
             server: get("server")?,
             pin: get("pin")?,
             access_token: get("access_token")?,
@@ -246,6 +249,9 @@ impl Store {
         if c.linked {
             return Err(Error::AlreadySetUp);
         }
+        // From now on it matters who works on which device.
+        let sql = "UPDATE devices SET user_id=?2 WHERE id=?1";
+        self.conn.execute(sql, [&c.device, &s.user])?;
         self.conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
         std::fs::copy(&self.path, self.frozen())?;
