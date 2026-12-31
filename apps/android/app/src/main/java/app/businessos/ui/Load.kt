@@ -173,6 +173,15 @@ fun errorText(context: Context, e: Throwable): String {
         "bad_pin" -> R.string.err_bad_pin
         "storage_full_or_blocked" -> R.string.err_storage
         "pdf_failed" -> R.string.err_pdf
+        "expired" -> R.string.err_expired
+        "batch_blocked" -> R.string.err_batch_blocked
+        "batch_differs" -> R.string.err_batch_differs
+        "serials_needed" -> R.string.err_serials_needed
+        "bill_entered" -> R.string.err_bill_entered
+        "period_locked" -> R.string.err_period_locked
+        "total_differs" -> R.string.err_total_differs
+        "transfer_serials" -> R.string.err_transfer_serials
+        "costing_locked" -> R.string.err_costing_locked
         "not_found" -> R.string.err_not_found
         else -> return context.getString(R.string.err_other, "${e.code} ${e.detail}")
     }
@@ -205,5 +214,17 @@ private fun fieldName(context: Context, field: String): String = when (field) {
     "customer" -> R.string.customer
     "payment_method" -> R.string.paid_by
     "date" -> R.string.date
+    "batch_no" -> R.string.batch_no
+    "expiry" -> R.string.expiry
+    "supplier" -> R.string.supplier
+    "bill_number" -> R.string.bill_number
+    "reverse_charge" -> R.string.reverse_charge
+    "reverse_charge_return" -> R.string.reverse_charge_return
+    "pan" -> R.string.pan
+    "credit_limit" -> R.string.credit_limit
+    "unit" -> R.string.unit
+    "parts" -> R.string.parts
+    "tracking" -> R.string.tracking
+    "source" -> R.string.source
     else -> null
 }?.let(context::getString) ?: field

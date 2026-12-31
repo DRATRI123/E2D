@@ -20,6 +20,7 @@ import uniffi.bos_core.ExpenseRow
 import uniffi.bos_core.Party
 import uniffi.bos_core.PaymentListRow
 import uniffi.bos_core.Receipt
+import uniffi.bos_core.Side
 
 @Composable
 fun PaymentsScreen(onBack: () -> Unit, open: (String) -> Unit) {
@@ -87,7 +88,7 @@ fun PaymentScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
 /** Money from a customer: for the oldest bills, for chosen bills, or as an advance. */
 @Composable
 fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
-    val state by rememberLoad(partyId) { read { party(partyId) to unpaidBills(partyId) } }
+    val state by rememberLoad(partyId) { read { party(partyId) to unpaidBills(Side.CUSTOMER, partyId) } }
     val ready = (state as? Load.Ready)?.value
     val title = stringResource(R.string.receive_payment)
     if (ready == null) return FormScreen(title, onBack) { Loaded(state) {} }
@@ -106,7 +107,7 @@ fun ReceiveScreen(partyId: String, onBack: () -> Unit) {
                 action.run {
                     val shares = if (how != "choose") emptyList() else chosen.filter { it.value.isNotBlank() }
                         .map { BillShare(it.key, number(it.value, 2, "amount")) }
-                    val receipt = Receipt(app.input(pay), partyId, notes, shares, how == "oldest")
+                    val receipt = Receipt(Side.CUSTOMER, app.input(pay), partyId, notes, shares, how == "oldest")
                     app.write { receivePayment(receipt) }
                     onBack()
                 }
@@ -137,7 +138,7 @@ fun RefundDialog(party: Party, onClose: () -> Unit) {
     val pay = rememberPay(party.advancePaise)
     Ask(stringResource(R.string.refund_advance), stringResource(R.string.save), onClose, pay.value.copy(id = ""), onYes = {
         val p = app.input(pay)
-        app.write { refund(party.id, p, "") }
+        app.write { refund(Side.CUSTOMER, party.id, p, "") }
     }) {
         Text(stringResource(R.string.advance_left, rupees(party.advancePaise)))
         PayFields(pay)

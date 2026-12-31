@@ -84,7 +84,7 @@ val BillRow.due
     else payablePaise - paidPaise
 
 @Composable
-fun buyer(row: BillRow) = row.buyerName.ifEmpty { stringResource(R.string.walk_in) }
+fun buyer(row: BillRow) = row.partyName.ifEmpty { stringResource(R.string.walk_in) }
 
 @Composable
 fun BillListRow(row: BillRow, onClick: () -> Unit) {
@@ -110,6 +110,7 @@ fun BillStatusChip(row: BillRow) {
         DocStatus.CLOSED -> R.string.status_closed to Tone.Plain
         DocStatus.CREDIT_LEFT -> R.string.status_credit_left to Tone.Warn
         DocStatus.CREDIT_USED -> R.string.status_credit_used to Tone.Good
+        DocStatus.FINAL -> R.string.status_done to Tone.Good
         DocStatus.CANCELLED -> R.string.cancelled to Tone.Plain
     }
     StatusChip(stringResource(text), tone)

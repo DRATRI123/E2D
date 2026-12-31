@@ -1,15 +1,15 @@
 //! Making a document: prices, tax, number, stock, ledger and links in one transaction.
-use crate::catalog::{ProductRow, above_mrp, tax_rate};
+use crate::catalog::{ProductRow, above_mrp, combo_parts, tax_rate};
 use crate::db::{Action, Change, rows_json};
 use crate::journal::Source;
 use crate::links::rank;
 use crate::money::PaymentInput;
 use crate::settings::DocSettings;
 use crate::setup::{Business, business, clean, clean_lines};
-use crate::stock::Movement;
+use crate::stock::{Choice, Movement, Pick, in_base};
 use crate::{BillDetail, Error, Result, Store};
 use bos_compliance_in::{Decision, Registration, Sale, SupplyReason, Treatment, decide, state};
-use bos_documents::{Contact, DocType, Extras, number};
+use bos_documents::{Contact, DocType, Extras, Side, number};
 use bos_domain::*;
 use bos_ledger::{Account, Amounts, cost_of_sale, sale, transfer};
 use rusqlite::{OptionalExtension, params};
@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BillLineInput {
     pub product_id: String,
     pub qty_e3: i64,
@@ -26,6 +27,12 @@ pub struct BillLineInput {
     pub discount: Discount,
     /// Line of the quotation, order or challan that this line comes from.
     pub source_item_id: Option<String>,
+    /// Another unit of the product, such as a strip. Empty is the product's own unit.
+    pub unit: String,
+    /// Batch chosen by the user. None takes the one that expires first.
+    pub batch_id: Option<String>,
+    /// One number for each piece of a product with serial numbers.
+    pub serials: Vec<String>,
 }
 
 /// Shipping, packing and similar.
@@ -63,6 +70,8 @@ pub struct BillInput {
     pub source_id: Option<String>,
     /// Reason for selling more than the recorded stock, when the user allowed it.
     pub oversell_reason: Option<String>,
+    /// Reason for selling an expired batch. A pharmacy can never do that.
+    pub expired_reason: Option<String>,
     /// Money taken together with the bill. Several rows for split payment.
     pub payments: Vec<PaymentInput>,
     /// Part of the customer's advance to use for this bill.
@@ -85,6 +94,7 @@ impl Default for BillInput {
             zero_rated_with_tax: false,
             source_id: None,
             oversell_reason: None,
+            expired_reason: None,
             payments: vec![],
             use_credit_paise: 0,
         }
@@ -100,11 +110,15 @@ pub struct BillPreview {
     pub short: Vec<String>,
     /// Names of items sold for less than their purchase price.
     pub below_cost: Vec<String>,
+    /// Names of items of which only expired or stopped batches are left.
+    pub expired: Vec<String>,
 }
 
 /// A bill with prices, tax rates and document type worked out, before anything is saved.
 struct Prepared {
     products: Vec<ProductRow>,
+    /// Name of the unit of each line, and what it holds of the product's own unit.
+    units: Vec<(String, i64)>,
     rates: Vec<i64>,
     charges: Vec<(ChargeLine, i64)>,
     calc: InvoiceCalc,
@@ -134,6 +148,19 @@ pub(crate) struct Header<'a> {
     pub due_date: Option<Date>,
     pub source: Option<&'a str>,
     pub extras: Extras,
+    pub bought: Option<BoughtHead<'a>>,
+}
+
+/// What only the documents of a purchase have.
+#[derive(Default)]
+pub(crate) struct BoughtHead<'a> {
+    /// Day in the books. None is today.
+    pub date: Option<Date>,
+    /// Number and date on the supplier's paper.
+    pub ref_number: &'a str,
+    pub ref_date: Option<Date>,
+    pub reverse_charge: bool,
+    pub claimed: bool,
 }
 
 /// The fields of a new row in `document_items`.
@@ -157,6 +184,25 @@ pub(crate) struct Item<'a> {
     pub tax: Tax,
     pub cost: Paise,
     pub restocked: bool,
+    pub unit_base: i64,
+    pub mrp: Option<Paise>,
+    pub parts: &'a [Part],
+}
+
+/// Part of a set that left the shelf with a line. Quantity in the part's own unit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Part {
+    pub product: String,
+    pub qty: i64,
+    pub cost: Paise,
+}
+
+/// Goods that left the shelf for one line.
+#[derive(Default)]
+pub(crate) struct Taken {
+    pub cost: Paise,
+    pub picks: Vec<Pick>,
+    pub parts: Vec<Part>,
 }
 
 pub(crate) fn seller_contact(b: &Business) -> Contact {
@@ -206,16 +252,20 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
     }
     let regular = registration == Registration::Regular;
     let charged = |rate| if regular { rate } else { 0 };
-    let (mut products, mut rates, mut lines) = (vec![], vec![], vec![]);
+    let (mut products, mut units, mut rates, mut lines) = (vec![], vec![], vec![], vec![]);
     let mut all_exempt = !bill.lines.is_empty();
     for l in &bill.lines {
         let p = s.product(&l.product_id)?;
         let (rate, exempt) = tax_rate(&s.conn, &p.tax_category, today)?;
         all_exempt &= exempt;
         let rate = charged(rate);
-        if above_mrp(l.unit_price_e4, l.price_includes_tax, rate, p.mrp_paise) {
+        let unit = s.unit(&p, &l.unit)?;
+        let mrp = s.batch_mrp(l.batch_id.as_deref())?.or(p.mrp_paise);
+        let packs = Qty(proportion(1000, p.pack_base_e3, unit.1));
+        if above_mrp(packs, l.unit_price_e4, l.price_includes_tax, rate, mrp) {
             return Err(Error::AboveMrp(p.name));
         }
+        units.push(unit);
         lines.push(LineInput {
             qty: Qty(l.qty_e3),
             free_qty: Qty(l.free_qty_e3),
@@ -288,6 +338,7 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
         .filter(|_| bill.party_id.is_some() && doc_type.is_bill());
     Ok(Prepared {
         products,
+        units,
         rates,
         charges,
         calc,
@@ -301,7 +352,7 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
 }
 
 /// The plain name of a unit enum value, as it is stored.
-fn tag<T: Serialize>(v: &T) -> Result<String> {
+pub(crate) fn tag<T: Serialize>(v: &T) -> Result<String> {
     Ok(serde_json::to_value(v)?
         .as_str()
         .unwrap_or_default()
@@ -313,22 +364,31 @@ impl Store {
     pub fn preview_bill(&self, bill: &BillInput) -> Result<BillPreview> {
         let p = prepare(self, bill)?;
         let moves_stock = !p.doc_type.is_offer();
-        let (mut short, mut below_cost): (Vec<String>, Vec<String>) = (vec![], vec![]);
+        let (mut short, mut below_cost, mut expired): (Vec<String>, Vec<String>, Vec<String>) =
+            (vec![], vec![], vec![]);
+        // Goods on a challan have left the shelf already.
+        let mut wanted: Vec<(ProductRow, i64)> = vec![];
         for (i, prod) in p.products.iter().enumerate() {
-            // Goods on a challan have left the shelf already.
-            let wanted: i64 = (0..p.products.len())
-                .filter(|&j| p.products[j].id == prod.id)
-                .filter(|&j| !self.is_challan_line(&bill.lines[j]))
-                .map(|j| p.calc.lines[j].stock_qty.0)
-                .sum();
-            let first = p.products[..i].iter().all(|q| q.id != prod.id);
-            if moves_stock && first && prod.track_stock && wanted > prod.stock_e3 {
-                short.push(prod.name.clone());
+            let base = in_base(p.calc.lines[i].stock_qty.0, p.units[i].1);
+            if !self.is_challan_line(&bill.lines[i]) {
+                for (part, qty) in self.parts_of(prod, base)? {
+                    match wanted.iter_mut().find(|w| w.0.id == part.id) {
+                        Some(w) => w.1 += qty,
+                        None => wanted.push((part, qty)),
+                    }
+                }
             }
             let line = &p.calc.lines[i];
-            let cost = amount(line.stock_qty, Price(prod.purchase_price_e4));
+            let cost = amount(Qty(base), Price(prod.purchase_price_e4));
             if line.tax.taxable < cost && !below_cost.contains(&prod.name) {
                 below_cost.push(prod.name.clone());
+            }
+        }
+        for (prod, qty) in wanted.iter().filter(|w| moves_stock && w.0.track_stock) {
+            if *qty > prod.stock_e3 {
+                short.push(prod.name.clone());
+            } else if *qty > prod.stock_e3 - self.unsellable(prod)? {
+                expired.push(prod.name.clone());
             }
         }
         Ok(BillPreview {
@@ -337,6 +397,7 @@ impl Store {
             doc_type: p.doc_type,
             short,
             below_cost,
+            expired,
         })
     }
 
@@ -364,6 +425,27 @@ impl Store {
         self.bill(&bill.id)
     }
 
+    /// What a product puts on or takes from the shelf: itself, or the parts of a set.
+    pub(crate) fn parts_of(&self, p: &ProductRow, qty: i64) -> Result<Vec<(ProductRow, i64)>> {
+        if !p.is_combo {
+            return Ok(vec![(p.clone(), qty)]);
+        }
+        combo_parts(&self.conn, &p.id)?
+            .into_iter()
+            .map(|(id, each)| Ok((self.product(&id)?, in_base(qty, each))))
+            .collect()
+    }
+
+    fn batch_mrp(&self, batch: Option<&str>) -> Result<Option<Paise>> {
+        let Some(id) = batch else { return Ok(None) };
+        self.conn
+            .query_row("SELECT mrp_paise FROM batches WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or(Error::NotFound("batch"))
+    }
+
     pub(crate) fn document_exists(&self, id: &str) -> Result<bool> {
         Ok(self
             .conn
@@ -376,11 +458,16 @@ impl Store {
 impl Action<'_> {
     /// Takes the next number of this phone's series, inside the open transaction.
     pub(crate) fn next_number(&self, t: DocType) -> Result<String> {
+        self.number_for(t, self.today)
+    }
+
+    /// The year of the number follows the date in the books: a purchase may be entered late.
+    fn number_for(&self, t: DocType, date: Date) -> Result<String> {
         let key = params![
             self.ctx.registration,
             self.ctx.device,
             t.as_str(),
-            self.today.fy_label()
+            date.fy_label()
         ];
         let last: Option<(i64, String)> = self
             .tx
@@ -403,7 +490,7 @@ impl Action<'_> {
             return Err(Error::DateBeforeLastBill(d));
         }
         let n = last.map_or(0, |l| l.0) + 1;
-        let text = number(&self.ctx.series, t, self.today, n)?;
+        let text = number(&self.ctx.series, t, date, n)?;
         self.tx.execute(
             "INSERT INTO number_series VALUES (?1,?2,?3,?4,?5,?6,?7)
              ON CONFLICT (gst_registration_id,device_id,doc_type,fy)
@@ -413,7 +500,7 @@ impl Action<'_> {
                 self.ctx.registration,
                 self.ctx.device,
                 t.as_str(),
-                self.today.fy_label(),
+                date.fy_label(),
                 n,
                 self.today.to_string()
             ],
@@ -423,23 +510,38 @@ impl Action<'_> {
 
     /// Writes the document row with its number, and an empty status row.
     pub(crate) fn insert_document(&self, h: &Header) -> Result<String> {
-        let number = self.next_number(h.doc_type)?;
+        let none = BoughtHead {
+            claimed: true,
+            ..Default::default()
+        };
+        let bought = h.bought.as_ref().unwrap_or(&none);
+        let date = bought.date.unwrap_or(self.today);
+        self.check_open(date)?;
+        let number = self.number_for(h.doc_type, date)?;
+        // The list of purchases shows and searches the supplier.
+        let other = if h.doc_type.side() == Side::Supplier {
+            h.seller
+        } else {
+            h.buyer
+        };
         let a = &h.amounts;
         self.tx.prepare_cached(
             "INSERT INTO documents (id,org_id,branch_id,gst_registration_id,device_id,user_id,doc_type,number,
                fy,doc_date,party_id,registration_type,seller_json,buyer_json,buyer_name,buyer_gstin,
                place_of_supply,supply,supply_reason,discount_paise,taxable_paise,cgst_paise,sgst_paise,igst_paise,
-               round_off_paise,payable_paise,notes,created_ms,due_date,terms,source_document_id,print_json)
+               round_off_paise,payable_paise,notes,created_ms,due_date,terms,source_document_id,print_json,
+               ref_number,ref_date,reverse_charge,credit_claimed)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,
-               ?25,?26,?27,?28,?29,?30,?31,?32)",
+               ?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36)",
         )?
         .execute(params![
             h.id, self.ctx.org, self.ctx.branch, self.ctx.registration, self.ctx.device, self.ctx.user,
-            h.doc_type.as_str(), number, self.today.fy_label(), self.today.to_string(), h.party,
-            h.registration, serde_json::to_string(h.seller)?, serde_json::to_string(h.buyer)?, h.buyer.name,
-            h.buyer.gstin, h.place_of_supply, h.supply, h.reason, h.discount, a.items + a.charges, a.cgst,
+            h.doc_type.as_str(), number, date.fy_label(), date.to_string(), h.party,
+            h.registration, serde_json::to_string(h.seller)?, serde_json::to_string(h.buyer)?, other.name,
+            other.gstin, h.place_of_supply, h.supply, h.reason, h.discount, a.items + a.charges, a.cgst,
             a.sgst, a.igst, a.round_off, a.payable, h.notes, self.now, h.due_date.map(|d| d.to_string()),
-            h.terms, h.source, serde_json::to_string(&h.extras)?
+            h.terms, h.source, serde_json::to_string(&h.extras)?, bought.ref_number,
+            bought.ref_date.map(|d| d.to_string()), bought.reverse_charge, bought.claimed
         ])?;
         self.tx.execute(
             "INSERT INTO document_status (document_id) VALUES (?1)",
@@ -455,18 +557,20 @@ impl Action<'_> {
             "INSERT INTO document_items (id,document_id,line_no,product_id,name,name_alt,hsn,unit,
                tax_category_code,qty_e3,free_qty_e3,unit_price_e4,price_includes_tax,rate_bp,gross_paise,
                line_discount_paise,invoice_discount_paise,taxable_paise,cgst_paise,sgst_paise,igst_paise,
-               cost_paise,restocked)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)",
+               cost_paise,restocked,unit_base_e3,mrp_paise,parts_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,
+               ?24,?25,?26)",
         )?
         .execute(params![
             id, i.document, i.line_no as i64, i.product, i.name, i.name_alt, i.hsn, i.unit, i.tax_category,
             i.qty, i.free_qty, i.unit_price, i.includes_tax, i.rate, i.gross, i.line_discount,
-            i.invoice_discount, i.tax.taxable, i.tax.cgst, i.tax.sgst, i.tax.igst, i.cost, i.restocked
+            i.invoice_discount, i.tax.taxable, i.tax.cgst, i.tax.sgst, i.tax.igst, i.cost, i.restocked,
+            i.unit_base, i.mrp, serde_json::to_string(i.parts)?
         ])?;
         Ok(id)
     }
 
-    fn insert_charge(
+    pub(crate) fn insert_charge(
         &self,
         document: &str,
         n: usize,
@@ -498,7 +602,8 @@ impl Action<'_> {
         if !t.is_bill() && !(bill.payments.is_empty() && bill.use_credit_paise == 0) {
             return Err(Error::Invalid("payment"));
         }
-        self.check_source(bill)?;
+        let items = bill.lines.iter().map(|l| l.source_item_id.as_deref());
+        self.check_source(bill.source_id.as_deref(), items, t)?;
         let paid =
             bill.payments.iter().map(|p| p.amount_paise).sum::<Paise>() + bill.use_credit_paise;
         let s = &p.settings;
@@ -534,40 +639,50 @@ impl Action<'_> {
             due_date: p.due_date,
             source: bill.source_id.as_deref(),
             extras,
+            bought: None,
         })?;
-        let oversell = bill
-            .oversell_reason
-            .as_deref()
-            .map(clean)
-            .filter(|r| !r.is_empty());
-        let reason = oversell.as_deref().unwrap_or("");
+        let given = |r: &Option<String>| r.as_deref().map(clean).filter(|r: &String| !r.is_empty());
+        let (oversell, expired) = (given(&bill.oversell_reason), given(&bill.expired_reason));
+        if expired.is_some() && p.seller.business_type == "pharmacy" {
+            return Err(Error::Expired(String::new()));
+        }
+        let reason = [oversell.as_deref(), expired.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("; ");
+        let reason = reason.as_str();
         // Cost of goods that leave the shelf now, and of goods that left on a challan before.
         let (mut cost, mut challan_cost) = (0, 0);
         for (i, ((l, k), prod)) in bill.lines.iter().zip(&c.lines).zip(&p.products).enumerate() {
+            let (unit, unit_base) = &p.units[i];
             let source = match &l.source_item_id {
-                Some(id) => Some(self.source_line(id, prod, k.stock_qty.0, t)?),
+                Some(id) => Some(self.source_line(id, prod, *unit_base, k.stock_qty.0, t)?),
                 None => None,
             };
-            let on_challan = source.as_ref().is_some_and(|s| s.challan);
-            let mut line_cost = 0;
+            let on_challan = source.as_ref().is_some_and(|s| s.moved);
+            let mut taken = Taken::default();
             if on_challan {
-                line_cost = source.as_ref().map_or(0, |s| s.cost);
-                challan_cost += line_cost;
-            } else if prod.track_stock && !t.is_offer() {
+                taken.cost = source.as_ref().map_or(0, |s| s.cost);
+                challan_cost += taken.cost;
+                let from = l.source_item_id.as_deref().unwrap_or("");
+                let base = in_base(k.stock_qty.0, *unit_base);
+                taken.picks = self.batches_left(from, "converted", base)?;
+                taken.parts = self.parts_left(from, k.stock_qty.0)?;
+            } else if !t.is_offer() {
+                let choice = Choice {
+                    batch: l.batch_id.as_deref(),
+                    allow_negative: oversell.is_some(),
+                    allow_expired: expired.is_some(),
+                };
                 let m = Movement {
                     kind: if t.is_bill() { "sale" } else { "challan_out" },
-                    product: &prod.id,
                     document: Some(&bill.id),
                     reason,
+                    ..Default::default()
                 };
-                line_cost = self.issue(
-                    m,
-                    k.stock_qty,
-                    Price(prod.purchase_price_e4),
-                    oversell.is_some(),
-                    &prod.name,
-                )?;
-                cost += line_cost;
+                taken = self.take_goods(prod, in_base(k.stock_qty.0, *unit_base), m, choice)?;
+                cost += taken.cost;
             }
             let item = self.insert_item(&Item {
                 document: &bill.id,
@@ -576,7 +691,7 @@ impl Action<'_> {
                 name: &prod.name,
                 name_alt: &prod.name_alt,
                 hsn: &prod.hsn,
-                unit: &prod.unit,
+                unit,
                 tax_category: &prod.tax_category,
                 qty: l.qty_e3,
                 free_qty: l.free_qty_e3,
@@ -587,9 +702,17 @@ impl Action<'_> {
                 line_discount: k.line_discount,
                 invoice_discount: k.invoice_discount,
                 tax: k.tax,
-                cost: line_cost,
+                cost: taken.cost,
                 restocked: true,
+                unit_base: *unit_base,
+                mrp: prod.mrp_paise,
+                parts: &taken.parts,
             })?;
+            self.save_picks(&item, &taken.picks)?;
+            if !on_challan && !t.is_offer() && prod.track_stock {
+                let base = in_base(k.stock_qty.0, *unit_base);
+                self.serials_out(prod, &self.ctx.warehouse, Some(&item), &l.serials, base)?;
+            }
             if let (Some(s), Some(from)) = (&source, &l.source_item_id)
                 && s.qty > 0
             {
@@ -643,10 +766,81 @@ impl Action<'_> {
         Ok(())
     }
 
-    /// A document can only follow an earlier kind for the same customer.
-    fn check_source(&self, bill: &BillInput) -> Result<()> {
-        let Some(id) = &bill.source_id else {
-            return if bill.lines.iter().any(|l| l.source_item_id.is_some()) {
+    /// Takes the goods of one line off the shelf: the product, or the parts of a set.
+    pub(crate) fn take_goods(
+        &self,
+        p: &ProductRow,
+        qty: i64,
+        m: Movement,
+        choice: Choice,
+    ) -> Result<Taken> {
+        let place = m.warehouse.unwrap_or(&self.ctx.warehouse);
+        let mut out = Taken::default();
+        let parts = if p.is_combo {
+            combo_parts(&self.tx, &p.id)?
+        } else if p.track_stock {
+            vec![(p.id.clone(), 1000)]
+        } else {
+            vec![]
+        };
+        for (id, each) in parts {
+            let part = self.product_at(&id, place)?;
+            if !part.track_stock {
+                continue;
+            }
+            if p.is_combo && part.tracking == "serial" {
+                return Err(Error::SerialsNeeded(part.name));
+            }
+            let qty = in_base(qty, each);
+            let picks = self.choose(&part, place, qty, choice)?;
+            let m = Movement { product: &id, ..m };
+            let price = Price(part.purchase_price_e4);
+            let cost = self.issue(
+                m,
+                Qty(qty),
+                price,
+                choice.allow_negative,
+                &part.name,
+                &picks,
+            )?;
+            out.cost += cost;
+            if p.is_combo {
+                out.parts.push(Part {
+                    product: id,
+                    qty,
+                    cost,
+                });
+            } else {
+                out.picks = picks;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Parts of a set on a challan line, for `qty` of its sets.
+    fn parts_left(&self, item: &str, qty: i64) -> Result<Vec<Part>> {
+        let (parts, sold): (String, i64) = self.tx.query_row(
+            "SELECT parts_json,qty_e3+free_qty_e3 FROM document_items WHERE id=?1",
+            [item],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let mut parts: Vec<Part> = serde_json::from_str(&parts)?;
+        for p in &mut parts {
+            p.qty = proportion(p.qty, qty, sold);
+            p.cost = proportion(p.cost, qty, sold);
+        }
+        Ok(parts)
+    }
+
+    /// A document can only follow an earlier kind of the same chain.
+    pub(crate) fn check_source<'x>(
+        &self,
+        source: Option<&str>,
+        mut items: impl Iterator<Item = Option<&'x str>>,
+        t: DocType,
+    ) -> Result<()> {
+        let Some(id) = source else {
+            return if items.any(|i| i.is_some()) {
                 Err(Error::Required("source"))
             } else {
                 Ok(())
@@ -656,22 +850,20 @@ impl Action<'_> {
         if s.cancelled || s.closed {
             return Err(Error::NotOpen(s.number));
         }
-        if !s.doc_type.converts() || rank(s.doc_type) >= rank(bill.doc_type) {
+        if !s.doc_type.converts() || s.doc_type.side() != t.side() || rank(s.doc_type) >= rank(t) {
             return Err(Error::Invalid("document_type"));
         }
-        for l in &bill.lines {
-            if let Some(item) = &l.source_item_id {
-                let of: Option<String> = self
-                    .tx
-                    .query_row(
-                        "SELECT document_id FROM document_items WHERE id=?1",
-                        [item],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                if of.as_ref() != Some(id) {
-                    return Err(Error::NotFound("item"));
-                }
+        for item in items.flatten() {
+            let of: Option<String> = self
+                .tx
+                .query_row(
+                    "SELECT document_id FROM document_items WHERE id=?1",
+                    [item],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if of.as_deref() != Some(id) {
+                return Err(Error::NotFound("item"));
             }
         }
         Ok(())
@@ -686,9 +878,22 @@ impl Action<'_> {
             "document_charges": rows("document_charges", "document_id")?,
             "document_status": rows("document_status", "document_id")?,
             "document_links": self.links_json(id)?,
+            "item_batches": self.item_rows("item_batches", id)?,
+            "item_serials": self.item_rows("item_serials", id)?,
             "inventory_movements": rows("inventory_movements", "document_id")?,
             "journal": self.journal_json(source, id)?,
         }))
+    }
+
+    /// Rows of a table that hangs on the lines of a document.
+    fn item_rows(&self, table: &str, id: &str) -> Result<Value> {
+        let mut out = vec![];
+        for item in self.items_of(id)? {
+            if let Value::Array(rows) = rows_json(&self.tx, table, "item_id", &item)? {
+                out.extend(rows);
+            }
+        }
+        Ok(out.into())
     }
 
     /// Entries of one source with their lines.

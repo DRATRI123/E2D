@@ -122,7 +122,7 @@ fun ItemPicker(onDone: () -> Unit) {
     }
     if (scanning) Scanner({ scanning = false }) { code ->
         scope.launch {
-            val found = app.read { productByBarcode(code) }
+            val found = app.read { productByBarcode(code)?.product }
             if (found != null) app.cart.add(found) else query = code
         }
     }

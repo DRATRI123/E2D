@@ -559,4 +559,24 @@
         <item quantity="one">%d सामान कम बचा है</item>
         <item quantity="other">%d सामान कम बचे हैं</item>
     </plurals>
+    <string name="err_expired">यह बैच एक्सपायर हो चुका है, बेचा नहीं जा सकता: %1$s</string>
+    <string name="err_batch_blocked">इस बैच की बिक्री रोकी गई है: %1$s</string>
+    <string name="err_batch_differs">यह बैच नंबर पहले दूसरी एक्सपायरी तारीख से डाला गया था: %1$s। पैक देखें।</string>
+    <string name="err_serials_needed">हर नग के लिए अलग सीरियल नंबर डालें। %1$s</string>
+    <string name="err_bill_entered">सप्लायर का यह बिल पहले डाला जा चुका है: %1$s</string>
+    <string name="err_period_locked">हिसाब %1$s तक बंद है। बाद की तारीख चुनें, या खातों में ताला खोलें।</string>
+    <string name="err_total_differs">सामान का जोड़ %1$s है। बिल पर छपा जोड़ इससे बहुत अलग है। भाव, छूट और GST देखें।</string>
+    <string name="err_transfer_serials">सीरियल नंबर वाला माल तुरंत पहुँचना चाहिए।</string>
+    <string name="err_costing_locked">लागत का तरीका सिर्फ़ वित्तीय वर्ष की शुरुआत में बदल सकता है, माल हिलने से पहले।</string>
+    <string name="batch_no">बैच नंबर</string>
+    <string name="expiry">एक्सपायरी तारीख</string>
+    <string name="supplier">सप्लायर</string>
+    <string name="bill_number">सप्लायर के बिल का नंबर</string>
+    <string name="reverse_charge">रिवर्स चार्ज</string>
+    <string name="reverse_charge_return">रिवर्स चार्ज का बिल सिर्फ़ पूरा रद्द हो सकता है</string>
+    <string name="pan">पैन</string>
+    <string name="credit_limit">उधार की सीमा</string>
+    <string name="parts">सेट का सामान</string>
+    <string name="tracking">बैच या सीरियल नंबर</string>
+    <string name="source">पिछला दस्तावेज़</string>
 </resources>

@@ -1,6 +1,6 @@
 //! Double-entry posting. The rule table below is the only place that says which
 //! account an event touches.
-use bos_domain::{InvoiceCalc, Paise};
+use bos_domain::{InvoiceCalc, Paise, Tax};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -16,18 +16,42 @@ pub enum Account {
     Inventory,
     /// Goods that left on a delivery challan and are not billed yet.
     GoodsOnChallan,
+    /// Goods between two warehouses.
+    GoodsMoving,
+    /// Money paid to suppliers that is not used for a bill yet, and open returns.
+    SupplierAdvances,
+    InputCgst,
+    InputSgst,
+    InputIgst,
+    /// Unpaid bills of suppliers.
+    Payable,
+    /// Goods that arrived before their bill.
+    GoodsReceived,
+    /// GST that this business pays itself on purchases.
+    ReverseCgst,
+    ReverseSgst,
+    ReverseIgst,
     /// Money from customers that is not used for a bill yet: advances and open credit notes.
     CustomerAdvances,
     OutputCgst,
     OutputSgst,
     OutputIgst,
     OpeningEquity,
+    EarlierProfit,
     Sales,
     ChargesIncome,
     SalesReturns,
     CostOfGoods,
     StockAdjustment,
     WrittenOff,
+    /// Difference between what goods cost in stock and what a later bill or return says.
+    PriceDifference,
+    /// Bought goods and services that are not kept in stock.
+    OtherPurchases,
+    /// Damaged, expired, given as sample or used in the shop.
+    StockLoss,
+    /// Till counted with more or less cash than expected.
+    CashDifference,
     RoundOff,
 }
 
@@ -52,7 +76,7 @@ impl Kind {
     }
 }
 
-pub const CHART: [(Account, &str, &str, Kind); 20] = [
+pub const CHART: [(Account, &str, &str, Kind); 35] = [
     (Account::Cash, "1000", "Cash", Kind::Asset),
     (Account::Bank, "1010", "Bank", Kind::Asset),
     (Account::Upi, "1020", "UPI", Kind::Asset),
@@ -72,18 +96,69 @@ pub const CHART: [(Account, &str, &str, Kind); 20] = [
         Kind::Asset,
     ),
     (
+        Account::GoodsMoving,
+        "1220",
+        "Goods on the way",
+        Kind::Asset,
+    ),
+    (
+        Account::SupplierAdvances,
+        "1300",
+        "Paid ahead to suppliers",
+        Kind::Asset,
+    ),
+    (Account::InputCgst, "1400", "CGST credit", Kind::Asset),
+    (Account::InputSgst, "1410", "SGST credit", Kind::Asset),
+    (Account::InputIgst, "1420", "IGST credit", Kind::Asset),
+    (
         Account::CustomerAdvances,
         "2000",
         "Customer advances",
+        Kind::Liability,
+    ),
+    (
+        Account::Payable,
+        "2010",
+        "Suppliers (payable)",
+        Kind::Liability,
+    ),
+    (
+        Account::GoodsReceived,
+        "2020",
+        "Goods received, bill to come",
         Kind::Liability,
     ),
     (Account::OutputCgst, "2100", "CGST payable", Kind::Liability),
     (Account::OutputSgst, "2110", "SGST payable", Kind::Liability),
     (Account::OutputIgst, "2120", "IGST payable", Kind::Liability),
     (
+        Account::ReverseCgst,
+        "2130",
+        "CGST on reverse charge",
+        Kind::Liability,
+    ),
+    (
+        Account::ReverseSgst,
+        "2140",
+        "SGST on reverse charge",
+        Kind::Liability,
+    ),
+    (
+        Account::ReverseIgst,
+        "2150",
+        "IGST on reverse charge",
+        Kind::Liability,
+    ),
+    (
         Account::OpeningEquity,
         "3000",
         "Opening balance",
+        Kind::Equity,
+    ),
+    (
+        Account::EarlierProfit,
+        "3100",
+        "Profit of earlier years",
         Kind::Equity,
     ),
     (Account::Sales, "4000", "Sales", Kind::Income),
@@ -112,7 +187,42 @@ pub const CHART: [(Account, &str, &str, Kind); 20] = [
         "Dues written off",
         Kind::Expense,
     ),
+    (
+        Account::PriceDifference,
+        "5030",
+        "Purchase price difference",
+        Kind::Expense,
+    ),
+    (
+        Account::OtherPurchases,
+        "5040",
+        "Purchases not kept in stock",
+        Kind::Expense,
+    ),
+    (
+        Account::StockLoss,
+        "5050",
+        "Damaged, expired and own use",
+        Kind::Expense,
+    ),
+    (
+        Account::CashDifference,
+        "5060",
+        "Cash difference",
+        Kind::Expense,
+    ),
     (Account::RoundOff, "5900", "Round-off", Kind::Expense),
+];
+
+/// Accounts for entries by hand. The owner can add more of every kind.
+pub const BOOK_HEADS: [(&str, &str, Kind); 7] = [
+    ("1600", "Furniture and equipment", Kind::Asset),
+    ("1700", "Deposits given", Kind::Asset),
+    ("2500", "Loans taken", Kind::Liability),
+    ("3010", "Owner's capital", Kind::Equity),
+    ("3020", "Taken by the owner", Kind::Equity),
+    ("4100", "Other income", Kind::Income),
+    ("4110", "Interest received", Kind::Income),
 ];
 
 /// Expense heads every business starts with. The owner can add more.
@@ -289,6 +399,61 @@ pub fn credit_note(c: &Amounts) -> Result<Journal, Unbalanced> {
     by_rules(CREDIT_NOTE, c)
 }
 
+/// What a purchase bill or a purchase return is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Bought {
+    /// Value of goods for stock, with their part of freight and of tax that cannot be claimed.
+    pub goods: Paise,
+    /// The same for things that are not kept in stock.
+    pub other: Paise,
+    /// GST that can be claimed.
+    pub cgst: Paise,
+    pub sgst: Paise,
+    pub igst: Paise,
+    pub round_off: Paise,
+    pub payable: Paise,
+}
+
+/// The bill of a supplier. Its goods come out of `GoodsReceived`, where the receipt put them.
+pub fn purchase(b: &Bought) -> Result<Journal, Unbalanced> {
+    Journal::build([
+        (Side::Cr, Account::Payable, b.payable),
+        (Side::Dr, Account::GoodsReceived, b.goods),
+        (Side::Dr, Account::OtherPurchases, b.other),
+        (Side::Dr, Account::InputCgst, b.cgst),
+        (Side::Dr, Account::InputSgst, b.sgst),
+        (Side::Dr, Account::InputIgst, b.igst),
+        (Side::Dr, Account::RoundOff, b.round_off),
+    ])
+}
+
+/// Goods or money back from a supplier. The goods leave stock at their own cost in a second
+/// entry, so what is left in `PriceDifference` is the gain or loss.
+pub fn purchase_return(b: &Bought) -> Result<Journal, Unbalanced> {
+    Journal::build([
+        (Side::Dr, Account::SupplierAdvances, b.payable),
+        (Side::Cr, Account::PriceDifference, b.goods),
+        (Side::Cr, Account::OtherPurchases, b.other),
+        (Side::Cr, Account::InputCgst, b.cgst),
+        (Side::Cr, Account::InputSgst, b.sgst),
+        (Side::Cr, Account::InputIgst, b.igst),
+        (Side::Cr, Account::RoundOff, b.round_off),
+    ])
+}
+
+/// GST under reverse charge: owed to the government, and claimed when `claim` is true.
+pub fn reverse_charge(t: &Tax, claim: bool) -> Result<Journal, Unbalanced> {
+    let own = |a| if claim { a } else { Account::OtherPurchases };
+    Journal::build([
+        (Side::Dr, own(Account::InputCgst), t.cgst),
+        (Side::Dr, own(Account::InputSgst), t.sgst),
+        (Side::Dr, own(Account::InputIgst), t.igst),
+        (Side::Cr, Account::ReverseCgst, t.cgst),
+        (Side::Cr, Account::ReverseSgst, t.sgst),
+        (Side::Cr, Account::ReverseIgst, t.igst),
+    ])
+}
+
 /// Moves an amount from one account to another. A negative amount goes back.
 pub fn transfer(debit: Account, credit: Account, amount: Paise) -> Result<Journal, Unbalanced> {
     Journal::build([(Side::Dr, debit, amount), (Side::Cr, credit, amount)])
@@ -308,12 +473,36 @@ pub fn cost_of_sale(cost: Paise) -> Result<Journal, Unbalanced> {
 }
 
 /// Money received: `for_bills` lowers dues, the rest waits as an advance.
-pub fn payment_in(into: Account, amount: Paise, for_bills: Paise) -> Result<Journal, Unbalanced> {
+pub fn payment_in(into: &str, amount: Paise, for_bills: Paise) -> Result<Journal, Unbalanced> {
+    let code = |a: Account| a.code().to_string();
     Journal::build([
-        (Side::Dr, into, amount),
-        (Side::Cr, Account::Receivable, for_bills),
-        (Side::Cr, Account::CustomerAdvances, amount - for_bills),
+        (Side::Dr, into.to_string(), amount),
+        (Side::Cr, code(Account::Receivable), for_bills),
+        (
+            Side::Cr,
+            code(Account::CustomerAdvances),
+            amount - for_bills,
+        ),
     ])
+}
+
+/// Money paid to a supplier: the mirror image of `payment_in`.
+pub fn payment_out(from: &str, amount: Paise, for_bills: Paise) -> Result<Journal, Unbalanced> {
+    let code = |a: Account| a.code().to_string();
+    Journal::build([
+        (Side::Cr, from.to_string(), amount),
+        (Side::Dr, code(Account::Payable), for_bills),
+        (
+            Side::Dr,
+            code(Account::SupplierAdvances),
+            amount - for_bills,
+        ),
+    ])
+}
+
+/// An entry made by hand: account code with debit (above zero) or credit (below zero).
+pub fn by_hand(lines: &[(String, Paise)]) -> Result<Journal, Unbalanced> {
+    Journal::build(lines.iter().map(|(code, a)| (Side::Dr, code.clone(), *a)))
 }
 
 /// Stock added (or removed, when negative) against `other`. `cost_correction` settles the
@@ -381,9 +570,10 @@ mod tests {
         );
         let mut codes: Vec<_> = CHART.iter().map(|a| a.1).collect();
         codes.extend(EXPENSE_HEADS.iter().map(|e| e.0));
+        codes.extend(BOOK_HEADS.iter().map(|e| e.0));
         codes.sort();
         codes.dedup();
-        assert_eq!(codes.len(), 30);
+        assert_eq!(codes.len(), 52);
         let back = stock_change(Account::StockAdjustment, -500, 0).unwrap();
         assert_eq!(
             back.lines()[0],

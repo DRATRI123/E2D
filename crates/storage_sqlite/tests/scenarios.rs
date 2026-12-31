@@ -382,7 +382,7 @@ fn search_and_paging() {
     }
     assert!(x.s.products("g%50", None, 10).unwrap().is_empty());
     assert_eq!(
-        x.s.product_by_barcode("8901").unwrap().unwrap().name_alt,
+        x.s.product_by_barcode("8901").unwrap().unwrap().0.name_alt,
         "हल्दी"
     );
     let (mut seen, mut last) = (0, None::<(String, String)>);

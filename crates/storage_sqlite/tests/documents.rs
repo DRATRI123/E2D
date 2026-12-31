@@ -15,7 +15,7 @@ fn pay(s: &Store, method: &str, paise: i64) -> PaymentInput {
         id: s.new_id(),
         method: method.into(),
         amount_paise: paise,
-        reference: String::new(),
+        ..Default::default()
     }
 }
 
@@ -102,9 +102,12 @@ fn return_of_a_paid_bill_waits_as_credit_and_can_be_refunded() {
     assert_eq!(x.s.party(&c).unwrap().advance_paise, 10_500);
 
     let too_much = pay(&x.s, "cash", 10_501);
-    assert_eq!(code(x.s.refund(&c, &too_much, "")), "payment_too_large");
+    assert_eq!(
+        code(x.s.refund(Side::Customer, &c, &too_much, "")),
+        "payment_too_large"
+    );
     let back = pay(&x.s, "cash", 500);
-    x.s.refund(&c, &back, "").unwrap();
+    x.s.refund(Side::Customer, &c, &back, "").unwrap();
     assert_eq!(account(&x.raw(), "1000"), 20_000 - 500);
     assert_eq!(code(x.s.cancel_bill(&n.id, "x", None)), "payment_refunded");
     // The rest pays the next bill.
@@ -361,7 +364,7 @@ fn charges_split_payments_and_dues() {
     let mut x = shop("regular");
     let p = x.product("Neem", 100, 60, 10, "GST5");
     let c = x.party("Ramesh", None);
-    x.s.set_opening_balance(&c, 50_000).unwrap();
+    x.s.set_opening_balance(Side::Customer, &c, 50_000).unwrap();
     let settings = DocSettings {
         upi_id: "asha@okaxis".into(),
         terms: "No return after 7 days".into(),
@@ -404,10 +407,10 @@ fn charges_split_payments_and_dues() {
     assert_eq!(x.s.bill(&b.id).unwrap().row.status, DocStatus::Overdue);
 
     // The opening balance is the oldest due, and can only be changed while unused.
-    x.s.set_opening_balance(&c, 40_000).unwrap();
-    assert_eq!(x.s.opening_balance(&c).unwrap(), 40_000);
+    x.s.set_opening_balance(Side::Customer, &c, 40_000).unwrap();
+    assert_eq!(x.s.opening_balance(Side::Customer, &c).unwrap(), 40_000);
     assert_eq!(
-        x.s.unpaid_bills(&c).unwrap()[0].doc_type,
+        x.s.unpaid_bills(Side::Customer, &c).unwrap()[0].doc_type,
         DocType::OpeningDue
     );
     x.s.receive_payment(&ReceiptInput {
@@ -417,7 +420,10 @@ fn charges_split_payments_and_dues() {
         ..Default::default()
     })
     .unwrap();
-    assert_eq!(code(x.s.set_opening_balance(&c, 0)), "opening_used");
+    assert_eq!(
+        code(x.s.set_opening_balance(Side::Customer, &c, 0)),
+        "opening_used"
+    );
     // The last rupees are given up.
     x.s.write_off(&b.id, "small rest").unwrap();
     assert_eq!(x.s.party_money(&c).unwrap(), PartyMoney::default());
@@ -616,7 +622,7 @@ fn a_failure_at_any_step_of_the_new_actions_saves_nothing() {
                 1 => x.s.receive_payment(&receipt),
                 2 => x.s.save_note(&n).map(|_| ()),
                 3 => x.s.save_expense(&spent),
-                4 => x.s.set_opening_balance(&other, 1_000),
+                4 => x.s.set_opening_balance(Side::Customer, &other, 1_000),
                 _ => {
                     let id = &next.as_ref().map_or(b.id.clone(), |b| b.id.clone());
                     x.s.cancel_bill(id, "test", None)
@@ -761,6 +767,7 @@ fn random_documents_keep_the_books_right() {
                         free_qty_e3: l.free_left_e3 * r(2),
                         change_e4: 1 + r(200_000),
                         restock: r(4) > 0,
+                        ..Default::default()
                     }],
                     with_charges: r(3) == 0,
                     bill_id: bill.clone(),
@@ -798,7 +805,7 @@ fn random_documents_keep_the_books_right() {
             9 => {
                 let p = pay(&x.s, method, 1 + r(3_000));
                 let id = p.id.clone();
-                let res = x.s.refund(&any(&parties, r(9)), &p, "");
+                let res = x.s.refund(Side::Customer, &any(&parties, r(9)), &p, "");
                 if res.is_ok() {
                     moneys.push(id)
                 }
@@ -1012,7 +1019,10 @@ fn report_words_exist() {
         path,
     };
     let today = x.s.today();
-    let party = x.s.parties("", None, 1).unwrap()[0].party.id.clone();
+    let party = x.s.parties(Side::Customer, "", None, 1).unwrap()[0]
+        .party
+        .id
+        .clone();
     let mut all = x.s.export_tables().unwrap();
     all.push(x.s.statement(&party, today, today).unwrap());
     for (key, _) in report_list() {

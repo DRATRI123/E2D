@@ -124,7 +124,7 @@ impl Store {
                     i.invoice_discount_paise,p.archived,
                     (SELECT coalesce(sum(l.qty_e3),0) FROM document_links l JOIN document_items t ON t.id=l.to_item_id
                      JOIN document_status s ON s.document_id=t.document_id
-                     WHERE l.from_item_id=i.id AND l.relation='converted' AND s.cancelled_ms IS NULL)
+                     WHERE l.from_item_id=i.id AND l.relation='converted' AND s.cancelled_ms IS NULL),i.unit
              FROM document_items i JOIN products p ON p.id=i.product_id WHERE i.document_id=?1 ORDER BY i.line_no",
         )?;
         let (mut lines, mut discount) = (vec![], 0);
@@ -153,6 +153,8 @@ impl Store {
                     Discount::None
                 },
                 source_item_id: to.is_some().then(|| r.get(0)).transpose()?,
+                unit: r.get(10)?,
+                ..Default::default()
             });
         }
         if lines.is_empty() {

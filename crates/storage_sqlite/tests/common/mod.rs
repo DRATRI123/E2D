@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+#[allow(unused_imports)]
+pub use bos_documents::Side;
 use bos_storage_sqlite::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -182,6 +184,61 @@ pub fn cash(s: &Store, rupees: i64) -> PaymentInput {
         id: s.new_id(),
         method: "cash".into(),
         amount_paise: rupees * 100,
-        reference: String::new(),
+        ..Default::default()
+    }
+}
+
+pub fn code<T: std::fmt::Debug>(r: Result<T>) -> &'static str {
+    r.unwrap_err().code().0
+}
+
+pub fn day(s: &str) -> bos_domain::Date {
+    s.parse().unwrap()
+}
+
+impl Shop {
+    pub fn supplier(&mut self, name: &str, gstin: &str, state: Option<&str>) -> String {
+        let id = self.s.new_id();
+        self.s
+            .save_party(&PartyInput {
+                id: id.clone(),
+                name: name.into(),
+                gstin: gstin.into(),
+                state_code: state.map(String::from),
+                is_supplier: true,
+                ..Default::default()
+            })
+            .unwrap();
+        id
+    }
+
+    /// A bill of a supplier: product, quantity, price in rupees without tax.
+    pub fn buy(&self, party: &str, number: &str, items: &[(&str, i64, i64)]) -> PurchaseInput {
+        PurchaseInput {
+            id: self.s.new_id(),
+            party_id: party.into(),
+            ref_number: number.into(),
+            lines: items
+                .iter()
+                .map(|(p, qty, rupees)| PurchaseLine {
+                    product_id: p.to_string(),
+                    qty_e3: qty * 1000,
+                    unit_price_e4: rupees * 10_000,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Changes one product after it was made.
+    pub fn change(&mut self, id: &str, f: impl FnOnce(&mut ProductInput)) -> Result<()> {
+        let mut p = self.s.product_input(id).unwrap();
+        f(&mut p);
+        self.s.save_product(&p)
+    }
+
+    pub fn balance(&self, code: &str) -> i64 {
+        account(&self.raw(), code)
     }
 }

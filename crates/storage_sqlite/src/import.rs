@@ -5,6 +5,7 @@ use crate::setup::clean;
 use crate::stock::Movement;
 use crate::{Error, PartyInput, ProductInput, Result, Store};
 use bos_compliance_in::STATES;
+use bos_documents::Side;
 use bos_domain::{Price, Qty, parse_scaled};
 use bos_ledger::{Account, stock_change};
 use bos_reports::read::Table;
@@ -397,8 +398,8 @@ impl Action<'_> {
             price_includes_tax: o.price_includes_tax,
             purchase_price_e4: number(get(4), 4, "purchase_price")?,
             mrp_paise: (mrp > 0).then_some(mrp),
-            low_stock_e3: 0,
             opening_qty_e3: number(get(9), 3, "quantity")?,
+            ..Default::default()
         })?;
         Ok(id)
     }
@@ -478,6 +479,7 @@ impl Action<'_> {
         let balance = number(text, 2, "balance")?;
         if balance != 0 {
             self.set_opening(
+                Side::Customer,
                 &self.id(),
                 &id,
                 registration,
@@ -503,10 +505,10 @@ impl Action<'_> {
             let m = Movement {
                 kind: "adjustment",
                 product: id,
-                document: None,
                 reason: "import undone",
+                ..Default::default()
             };
-            let cost = self.issue(m, Qty(qty), Price(0), false, "")?;
+            let cost = self.issue(m, Qty(qty), Price(0), false, "", &[])?;
             let source = Source {
                 kind: "stock",
                 id,
@@ -529,7 +531,7 @@ impl Action<'_> {
         if used {
             return Ok(false);
         }
-        self.set_opening("", id, "", 0)?;
+        self.set_opening(Side::Customer, "", id, "", 0)?;
         self.archive("parties", "party.archived", id)?;
         Ok(true)
     }

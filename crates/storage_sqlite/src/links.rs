@@ -13,7 +13,8 @@ pub(crate) fn rank(t: DocType) -> i32 {
         DocType::Quotation | DocType::Estimate => 0,
         DocType::ProForma => 1,
         DocType::SalesOrder => 2,
-        DocType::DeliveryChallan => 3,
+        DocType::PurchaseOrder => 2,
+        DocType::DeliveryChallan | DocType::GoodsReceipt => 3,
         _ => 4,
     }
 }
@@ -32,10 +33,11 @@ pub(crate) struct Head {
 
 /// What a new line takes from an earlier line.
 pub(crate) struct SourceLine {
-    pub challan: bool,
+    /// The goods moved already, with a challan or a goods receipt.
+    pub moved: bool,
     /// Quantity to link: never more than what is left.
     pub qty: i64,
-    /// Cost of goods that left on the challan.
+    /// Cost of goods that moved then.
     pub cost: Paise,
 }
 
@@ -104,20 +106,26 @@ impl Action<'_> {
         &self,
         item: &str,
         product: &ProductRow,
+        unit_base: i64,
         qty: i64,
         to: DocType,
     ) -> Result<SourceLine> {
-        let (t, of): (String, String) = self.tx.query_row(
-            "SELECT d.doc_type,i.product_id FROM document_items i JOIN documents d ON d.id=i.document_id WHERE i.id=?1",
+        let (t, of, unit): (String, String, i64) = self.tx.query_row(
+            "SELECT d.doc_type,i.product_id,i.unit_base_e3 FROM document_items i JOIN documents d ON d.id=i.document_id WHERE i.id=?1",
             [item],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         if of != product.id {
             return Err(Error::NotFound("item"));
         }
+        // Quantities are compared one to one, so the unit stays the same along the chain.
+        if unit != unit_base {
+            return Err(Error::Invalid("unit"));
+        }
         let left = self.left(item)?;
-        let challan = t == DocType::DeliveryChallan.as_str() && to.is_bill();
-        if challan && qty > left.qty {
+        let moved = t == DocType::DeliveryChallan.as_str() && to.is_bill()
+            || t == DocType::GoodsReceipt.as_str() && to == DocType::PurchaseInvoice;
+        if moved && qty > left.qty {
             return Err(Error::MoreThanLeft {
                 name: product.name.clone(),
                 left: format::quantity(Qty(left.qty)),
@@ -130,9 +138,9 @@ impl Action<'_> {
             proportion(left.cost, qty.min(left.qty), left.qty.max(1))
         };
         Ok(SourceLine {
-            challan,
+            moved,
             qty: qty.min(left.qty),
-            cost: if challan { cost } else { 0 },
+            cost: if moved { cost } else { 0 },
         })
     }
 
@@ -145,20 +153,20 @@ impl Action<'_> {
 
     /// Brings the reserved quantity of an order line up to date.
     pub(crate) fn sync_reservation(&self, item: &str) -> Result<()> {
-        let row: Option<(String, i64)> = self
+        let row: Option<(String, i64, i64)> = self
             .tx
             .prepare_cached(
                 "SELECT i.product_id, d.doc_type='sales_order' AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL
-                        AND p.track_stock
+                        AND p.track_stock, i.unit_base_e3
                  FROM document_items i JOIN documents d ON d.id=i.document_id
                  JOIN document_status s ON s.document_id=d.id JOIN products p ON p.id=i.product_id WHERE i.id=?1",
             )?
-            .query_row([item], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row([item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?;
-        let Some((product, open)) = row else {
+        let Some((product, open, unit)) = row else {
             return Ok(());
         };
-        let left = self.left(item)?.qty;
+        let left = crate::stock::in_base(self.left(item)?.qty, unit);
         if open == 1 && left > 0 {
             self.tx.execute(
                 "INSERT INTO reservations VALUES (?1,?2,?3,?4) ON CONFLICT (item_id) DO UPDATE SET qty_e3=excluded.qty_e3",

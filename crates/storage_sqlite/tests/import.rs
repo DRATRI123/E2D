@@ -127,7 +127,7 @@ fn customers_with_opening_balance() {
             vec![(2, "phone_exists"), (3, "invalid"), (4, "already_exists")]
         )
     );
-    let p = x.s.parties("", None, 9).unwrap();
+    let p = x.s.parties(Side::Customer, "", None, 9).unwrap();
     assert_eq!(
         (p[0].party.name.as_str(), p[0].advance_paise),
         ("Meena", 20_000)
@@ -139,7 +139,7 @@ fn customers_with_opening_balance() {
     x.assert_sound();
     let run = x.s.imports().unwrap()[0].id.clone();
     assert_eq!(x.s.undo_import(&run).unwrap(), 0);
-    assert!(x.s.parties("", None, 9).unwrap().is_empty());
+    assert!(x.s.parties(Side::Customer, "", None, 9).unwrap().is_empty());
     assert_eq!(account(&x.raw(), "1100"), 0);
     x.assert_sound();
 }

@@ -27,9 +27,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import uniffi.bos_core.BatchInput
 import uniffi.bos_core.Choice
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.Product
+import uniffi.bos_core.ProductDetails
+import uniffi.bos_core.StockChange
+import uniffi.bos_core.StockReason
 import uniffi.bos_core.parseNumber
 
 /** Units with the official quantity codes used in GST returns. */
@@ -147,7 +151,7 @@ private fun ProductFields(title: String, taxes: List<Choice>, old: Product?, onB
                         lowStockE3 = number(low, 3, "quantity"),
                         stockE3 = number(stock, 3, "quantity"), stockValuePaise = 0, reservedE3 = 0,
                     )
-                    app.write { saveProduct(p) }
+                    app.write { saveProduct(ProductDetails(p)) }
                     onBack()
                 }
             }
@@ -227,7 +231,7 @@ private fun CorrectStock(p: Product, onClose: () -> Unit) {
             TextButton({
                 action.run {
                     val n = number(qty, 3, "quantity")
-                    app.write { adjustStock(p.id, if (add) n else -n, reason) }
+                    app.write { changeStock(StockChange(p.id, if (add) n else -n, StockReason.CORRECTION, reason, null, BatchInput(), listOf())) }
                     onClose()
                 }
             }, enabled = !action.busy) { Text(stringResource(R.string.save)) }

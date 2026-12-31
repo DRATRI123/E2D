@@ -61,6 +61,46 @@ impl Date {
         if self.m >= 4 { self.y } else { self.y - 1 }
     }
 
+    /// 1 April of the financial year of this date.
+    pub fn fy_start(self) -> Self {
+        Self {
+            y: self.fy_start_year(),
+            m: 4,
+            d: 1,
+        }
+    }
+
+    /// 31 March of the financial year of this date.
+    pub fn fy_end(self) -> Self {
+        Self {
+            y: self.fy_start_year() + 1,
+            m: 3,
+            d: 31,
+        }
+    }
+
+    pub fn year(self) -> i32 {
+        self.y
+    }
+    pub fn month(self) -> u8 {
+        self.m
+    }
+
+    pub fn month_start(self) -> Self {
+        Self { d: 1, ..self }
+    }
+    pub fn month_end(self) -> Self {
+        (28..=31)
+            .rev()
+            .find_map(|d| Self::new(self.y, self.m, d))
+            .unwrap_or(self)
+    }
+
+    /// UTC time at which this day begins, for a fixed offset.
+    pub fn start_ms(self, offset_minutes: i32) -> i64 {
+        self.days() * 86_400_000 - offset_minutes as i64 * 60_000
+    }
+
     /// "26-27" for any date from 1 April 2026 to 31 March 2027.
     pub fn fy_label(self) -> String {
         let y = self.fy_start_year();

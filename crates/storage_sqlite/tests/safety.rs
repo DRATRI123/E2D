@@ -99,7 +99,7 @@ fn a_failure_at_any_step_saves_nothing() {
                 id: x.s.new_id(),
                 method: "upi".into(),
                 amount_paise: 4_300,
-                reference: String::new(),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -269,7 +269,7 @@ fn scenario_12_ten_thousand_random_actions() {
                         id: x.s.new_id(),
                         method,
                         amount_paise,
-                        reference: String::new(),
+                        ..Default::default()
                     },
                 )
             }

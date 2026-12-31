@@ -9,7 +9,7 @@ pub struct Problem {
 }
 
 /// Each query returns the records that break one rule.
-const CHECKS: [(&str, &str); 13] = [
+const CHECKS: [(&str, &str); 20] = [
     ("journal_unbalanced",
      "SELECT e.id FROM journal_entries e LEFT JOIN journal_lines l ON l.entry_id=e.id GROUP BY e.id
       HAVING e.posted=0 OR coalesce(sum(l.debit_paise),0)<>coalesce(sum(l.credit_paise),0) OR count(l.line_no)<2"),
@@ -43,7 +43,7 @@ const CHECKS: [(&str, &str); 13] = [
           WHERE s.cancelled_ms IS NULL AND d.doc_type IN ('credit_note','opening_advance','write_off')
         UNION ALL
         SELECT coalesce(p.party_id,'walk-in'), p.amount_paise-s.used_paise
-          FROM payments p JOIN payment_status s ON s.payment_id=p.id WHERE s.cancelled_ms IS NULL AND p.direction='in'
+          FROM payments p JOIN payment_status s ON s.payment_id=p.id WHERE s.cancelled_ms IS NULL AND p.direction='in' AND p.side='customer'
         UNION ALL
         SELECT coalesce(l.party_id,'walk-in'), l.debit_paise-l.credit_paise
           FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='2000')
@@ -83,9 +83,9 @@ const CHECKS: [(&str, &str); 13] = [
      "SELECT id FROM (
         SELECT item_id id,-qty_e3 v FROM reservations
         UNION ALL
-        SELECT i.id, i.qty_e3+i.free_qty_e3-(SELECT coalesce(sum(l.qty_e3),0) FROM document_links l
+        SELECT i.id, ((i.qty_e3+i.free_qty_e3-(SELECT coalesce(sum(l.qty_e3),0) FROM document_links l
              JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
-             WHERE l.from_item_id=i.id AND l.relation='converted' AND ts.cancelled_ms IS NULL)
+             WHERE l.from_item_id=i.id AND l.relation='converted' AND ts.cancelled_ms IS NULL))*i.unit_base_e3+500)/1000
           FROM documents d JOIN document_status s ON s.document_id=d.id JOIN document_items i ON i.document_id=d.id
           JOIN products p ON p.id=i.product_id
           WHERE d.doc_type='sales_order' AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL AND p.track_stock=1)
@@ -97,6 +97,61 @@ const CHECKS: [(&str, &str); 13] = [
               ELSE igst_paise END * CASE d.doc_type WHEN 'credit_note' THEN -1 ELSE 1 END),0)
             FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL
               AND d.doc_type IN ('tax_invoice','bill_of_supply','sales_debit_note','credit_note'))"),
+    ("supplier_dues_not_equal_ledger",
+     "SELECT k FROM (
+        SELECT d.party_id k, d.payable_paise-s.paid_paise v
+          FROM documents d JOIN document_status s ON s.document_id=d.id
+          WHERE s.cancelled_ms IS NULL AND d.doc_type IN ('purchase_invoice','opening_payable')
+        UNION ALL
+        SELECT coalesce(l.party_id,'nobody'), l.debit_paise-l.credit_paise
+          FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='2010')
+      GROUP BY k HAVING sum(v)<>0"),
+    ("supplier_advances_not_equal_ledger",
+     "SELECT k FROM (
+        SELECT d.party_id k, d.payable_paise-s.paid_paise v
+          FROM documents d JOIN document_status s ON s.document_id=d.id
+          WHERE s.cancelled_ms IS NULL AND d.doc_type IN ('purchase_return','opening_paid_ahead')
+        UNION ALL
+        SELECT p.party_id, p.amount_paise-s.used_paise
+          FROM payments p JOIN payment_status s ON s.payment_id=p.id
+          WHERE s.cancelled_ms IS NULL AND p.direction='out' AND p.side='supplier'
+        UNION ALL
+        SELECT coalesce(l.party_id,'nobody'), l.credit_paise-l.debit_paise
+          FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1300')
+      GROUP BY k HAVING sum(v)<>0"),
+    ("goods_received_not_equal_ledger",
+     "SELECT a.code FROM accounts a WHERE a.code='2020' AND
+        (SELECT coalesce(sum(credit_paise-debit_paise),0) FROM journal_lines WHERE account_id=a.id)
+        <> (SELECT coalesce(sum(i.cost_paise-(SELECT coalesce(sum(t.cost_paise),0) FROM document_links l
+              JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
+              WHERE l.from_item_id=i.id AND ts.cancelled_ms IS NULL)),0)
+            FROM documents d JOIN document_status s ON s.document_id=d.id JOIN document_items i ON i.document_id=d.id
+            WHERE d.doc_type='goods_receipt' AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL)"),
+    ("batches_not_equal_movements",
+     "SELECT batch_id FROM (
+        SELECT batch_id,warehouse_id,qty_e3 q FROM batch_balances
+        UNION ALL SELECT batch_id,warehouse_id,-qty_e3 FROM inventory_movements WHERE batch_id IS NOT NULL)
+      GROUP BY batch_id,warehouse_id HAVING sum(q)<>0"),
+    ("goods_moving_not_equal_ledger",
+     "SELECT a.code FROM accounts a WHERE a.code='1220' AND
+        (SELECT coalesce(sum(debit_paise-credit_paise),0) FROM journal_lines WHERE account_id=a.id)
+        <> (SELECT coalesce(sum(i.value_paise),0) FROM transfers t JOIN transfer_items i ON i.transfer_id=t.id
+            WHERE t.received_ms IS NULL)"),
+    ("cost_layers_not_equal_stock",
+     "SELECT product_id FROM (
+        SELECT product_id,warehouse_id,qty_e3 q,value_paise v FROM cost_layers
+        UNION ALL SELECT product_id,warehouse_id,-qty_e3,-value_paise FROM stock_balances
+          WHERE qty_e3>0 AND EXISTS (SELECT 1 FROM cost_layers))
+      GROUP BY product_id,warehouse_id HAVING sum(q)<>0 OR sum(v)<>0"),
+    ("input_tax_not_equal_ledger",
+     "SELECT a.code FROM accounts a WHERE a.code IN ('1400','1410','1420','2130','2140','2150') AND
+        (SELECT coalesce(sum(debit_paise-credit_paise),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id
+          WHERE l.account_id=a.id AND e.source_type IN ('document','document_cancel'))
+        <> (SELECT coalesce(sum(CASE WHEN a.code IN ('1400','2130') THEN cgst_paise WHEN a.code IN ('1410','2140') THEN sgst_paise
+              ELSE igst_paise END * CASE WHEN a.code<'2000' THEN credit_claimed*CASE d.doc_type WHEN 'purchase_return' THEN -1 ELSE 1 END
+              ELSE -(d.doc_type IN ('self_invoice','reverse_charge')) END),0)
+            FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL
+              AND d.doc_type IN ('purchase_invoice','purchase_return','self_invoice','reverse_charge'))"),
 ];
 
 impl Store {

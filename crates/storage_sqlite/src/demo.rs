@@ -184,7 +184,7 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
         id: s.new_id(),
         method: method.into(),
         amount_paise: amount,
-        reference: String::new(),
+        ..Default::default()
     };
     let mut returned = None;
     for n in 0..45usize {

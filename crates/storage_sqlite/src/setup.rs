@@ -1,7 +1,7 @@
 use crate::db::{Action, Change, Context, rows_json};
 use crate::{Error, Result, Store};
 use bos_compliance_in::{Registration, TAX_DATA, check_gstin, state};
-use bos_ledger::{CHART, EXPENSE_HEADS};
+use bos_ledger::{BOOK_HEADS, CHART, EXPENSE_HEADS};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 
@@ -102,7 +102,7 @@ pub(crate) fn load_context(conn: &Connection) -> Result<Option<Context>> {
              JOIN branches b ON b.id = d.branch_id
              JOIN warehouses w ON w.branch_id = b.id
              JOIN users u ON u.org_id = o.id
-             ORDER BY u.id LIMIT 1",
+             ORDER BY w.id IS NOT (SELECT value FROM local_settings WHERE key='warehouse_id'), w.id, u.id LIMIT 1",
             [],
             |r| {
                 Ok(Context {
@@ -334,7 +334,7 @@ impl Store {
             [&c.org],
             |r| r.get(0),
         )?;
-        if have as usize == CHART.len() + EXPENSE_HEADS.len() {
+        if have as usize == CHART.len() + EXPENSE_HEADS.len() + BOOK_HEADS.len() {
             return Ok(());
         }
         self.action(|a| {
@@ -435,10 +435,16 @@ impl Action<'_> {
         let heads = EXPENSE_HEADS
             .iter()
             .map(|(code, name)| (*code, *name, "expense"));
-        for (code, name, kind) in chart.chain(heads) {
+        let books = BOOK_HEADS
+            .iter()
+            .map(|(code, name, kind)| (*code, *name, kind.as_str()));
+        for (code, name, kind) in chart.chain(heads).chain(books) {
+            // Cash, bank, UPI, card machine and cheques are the accounts that hold money.
+            let role = if code < "1100" { "money" } else { "" };
             self.tx.execute(
-                "INSERT INTO accounts VALUES (?1,?2,?3,?4,?5,1) ON CONFLICT (org_id,code) DO NOTHING",
-                params![self.id(), self.ctx.org, code, name, kind],
+                "INSERT INTO accounts (id,org_id,code,name,kind,is_system,role) VALUES (?1,?2,?3,?4,?5,1,?6)
+                 ON CONFLICT (org_id,code) DO NOTHING",
+                params![self.id(), self.ctx.org, code, name, kind, role],
             )?;
         }
         Ok(())

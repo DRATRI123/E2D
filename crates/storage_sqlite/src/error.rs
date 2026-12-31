@@ -32,6 +32,24 @@ pub enum Error {
     NoTaxRate { category: String, date: Date },
     #[error("not enough stock of {name}: {available} left")]
     NotEnoughStock { name: String, available: String },
+    #[error("expired: {0}")]
+    Expired(String),
+    #[error("this batch is stopped: {0}")]
+    BatchBlocked(String),
+    #[error("this batch has another expiry date: {0}")]
+    BatchDiffers(String),
+    #[error("{0} needs one serial number for each piece")]
+    SerialsNeeded(String),
+    #[error("this supplier bill is entered already: {0}")]
+    BillEntered(String),
+    #[error("nothing can be entered up to {0}")]
+    PeriodLocked(Date),
+    #[error("the printed total does not fit the lines, which come to {0} paise")]
+    TotalDiffers(bos_domain::Paise),
+    #[error("goods with serial numbers must arrive at once")]
+    TransferSerials,
+    #[error("the costing method can only change at the start of a financial year")]
+    CostingLocked,
     #[error("the phone date is before the last bill ({0})")]
     DateBeforeLastBill(Date),
     #[error("payment is more than the amount due")]
@@ -114,6 +132,15 @@ impl Error {
             Self::NotEnoughStock { name, available } => {
                 ("not_enough_stock", format!("{name}: {available}"))
             }
+            Self::Expired(n) => ("expired", n.clone()),
+            Self::BatchBlocked(n) => ("batch_blocked", n.clone()),
+            Self::BatchDiffers(n) => ("batch_differs", n.clone()),
+            Self::SerialsNeeded(n) => ("serials_needed", n.clone()),
+            Self::BillEntered(n) => ("bill_entered", n.clone()),
+            Self::PeriodLocked(d) => ("period_locked", d.indian()),
+            Self::TotalDiffers(p) => ("total_differs", bos_domain::format::money(*p)),
+            Self::TransferSerials => ("transfer_serials", none()),
+            Self::CostingLocked => ("costing_locked", none()),
             Self::DateBeforeLastBill(d) => ("date_before_last_bill", d.indian()),
             Self::PaymentTooLarge => ("payment_too_large", none()),
             Self::BillCancelled => ("bill_cancelled", none()),

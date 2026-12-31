@@ -54,6 +54,60 @@ pub struct Product {
     pub stock_value_paise: i64,
     /// Read only: promised in open sales orders.
     pub reserved_e3: i64,
+    /// none, batch, expiry or serial
+    #[uniffi(default = "none")]
+    pub tracking: String,
+    #[uniffi(default = "")]
+    pub sku: String,
+    #[uniffi(default = "")]
+    pub category: String,
+    #[uniffi(default = "")]
+    pub brand: String,
+    #[uniffi(default = "")]
+    pub manufacturer: String,
+    #[uniffi(default = "")]
+    pub description: String,
+    /// The MRP is for this much of the product's own unit.
+    #[uniffi(default = 1000)]
+    pub pack_base_e3: i64,
+    /// Read only.
+    #[uniffi(default = false)]
+    pub is_combo: bool,
+    #[uniffi(default = "")]
+    pub rack: String,
+}
+
+/// Everything on the product form.
+#[derive(Clone, uniffi::Record)]
+pub struct ProductDetails {
+    pub product: Product,
+    /// Batch of the opening stock.
+    #[uniffi(default = None)]
+    pub opening_batch: Option<BatchInput>,
+    #[uniffi(default = [])]
+    pub units: Vec<UnitRow>,
+    /// Parts of a set. Not empty means this product is a set.
+    #[uniffi(default = [])]
+    pub parts: Vec<ComboPart>,
+}
+
+/// A scanned code belongs to a product, or to one of its units.
+#[derive(Clone, uniffi::Record)]
+pub struct Scanned {
+    pub product: Product,
+    /// Empty is the product's own unit.
+    pub unit: String,
+}
+
+impl From<ProductDetails> for s::ProductInput {
+    fn from(f: ProductDetails) -> Self {
+        Self {
+            opening_batch: f.opening_batch.unwrap_or_default(),
+            units: f.units,
+            parts: f.parts,
+            ..f.product.into()
+        }
+    }
 }
 
 impl From<Product> for s::ProductInput {
@@ -73,6 +127,14 @@ impl From<Product> for s::ProductInput {
             mrp_paise: p.mrp_paise,
             low_stock_e3: p.low_stock_e3,
             opening_qty_e3: p.stock_e3,
+            tracking: p.tracking,
+            sku: p.sku,
+            category: p.category,
+            brand: p.brand,
+            manufacturer: p.manufacturer,
+            description: p.description,
+            pack_base_e3: p.pack_base_e3,
+            ..Default::default()
         }
     }
 }
@@ -96,6 +158,15 @@ impl From<s::ProductRow> for Product {
             stock_e3: p.stock_e3,
             stock_value_paise: p.stock_value_paise,
             reserved_e3: p.reserved_e3,
+            tracking: p.tracking,
+            sku: p.sku,
+            category: p.category,
+            brand: p.brand,
+            manufacturer: p.manufacturer,
+            description: p.description,
+            pack_base_e3: p.pack_base_e3,
+            is_combo: p.is_combo,
+            rack: p.rack,
         }
     }
 }
@@ -115,6 +186,24 @@ pub struct Party {
     /// Read only: worked out from the ledger.
     pub due_paise: i64,
     pub advance_paise: i64,
+    /// Read only: what this business owes the party as a supplier, and paid ahead.
+    #[uniffi(default = 0)]
+    pub payable_paise: i64,
+    #[uniffi(default = 0)]
+    pub paid_ahead_paise: i64,
+    #[uniffi(default = true)]
+    pub is_customer: bool,
+    #[uniffi(default = false)]
+    pub is_supplier: bool,
+    #[uniffi(default = "")]
+    pub pan: String,
+    /// Most this customer may owe. None: no limit.
+    #[uniffi(default = None)]
+    pub credit_limit_paise: Option<i64>,
+    #[uniffi(default = None)]
+    pub price_list_id: Option<String>,
+    #[uniffi(default = "")]
+    pub licence_no: String,
 }
 
 impl From<Party> for s::PartyInput {
@@ -129,6 +218,12 @@ impl From<Party> for s::PartyInput {
             address: p.address,
             gst_treatment: p.gst_treatment,
             credit_days: p.credit_days,
+            is_customer: p.is_customer,
+            is_supplier: p.is_supplier,
+            pan: p.pan,
+            credit_limit_paise: p.credit_limit_paise,
+            price_list_id: p.price_list_id,
+            licence_no: p.licence_no,
         }
     }
 }
@@ -148,6 +243,14 @@ impl From<s::PartyRow> for Party {
             credit_days: p.credit_days,
             due_paise: r.due_paise,
             advance_paise: r.advance_paise,
+            payable_paise: r.payable_paise,
+            paid_ahead_paise: r.paid_ahead_paise,
+            is_customer: p.is_customer,
+            is_supplier: p.is_supplier,
+            pan: p.pan,
+            credit_limit_paise: p.credit_limit_paise,
+            price_list_id: p.price_list_id,
+            licence_no: p.licence_no,
         }
     }
 }
@@ -186,6 +289,19 @@ pub struct BillPreview {
     pub reason: String,
     pub short: Vec<String>,
     pub below_cost: Vec<String>,
+    /// Only expired or stopped batches are left of these.
+    pub expired: Vec<String>,
+}
+
+#[derive(uniffi::Record)]
+pub struct PurchasePreview {
+    pub line_totals: Vec<i64>,
+    pub totals: Totals,
+    /// GST that this business pays itself.
+    pub reverse_tax: i64,
+    /// GST that can be claimed back.
+    pub claimable: i64,
+    pub differences: Vec<Difference>,
 }
 
 #[derive(uniffi::Record)]
@@ -286,9 +402,10 @@ pub struct BillShare {
     pub amount_paise: i64,
 }
 
-/// Money from a customer that is not tied to one bill.
+/// Money from a customer, or to a supplier, that is not tied to one bill.
 #[derive(uniffi::Record)]
 pub struct Receipt {
+    pub side: Side,
     pub payment: PaymentInput,
     pub party_id: String,
     pub notes: String,
@@ -300,6 +417,7 @@ pub struct Receipt {
 impl From<Receipt> for s::ReceiptInput {
     fn from(r: Receipt) -> Self {
         Self {
+            side: r.side,
             payment: r.payment,
             party_id: r.party_id,
             notes: r.notes,

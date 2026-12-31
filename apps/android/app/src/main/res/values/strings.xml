@@ -560,4 +560,24 @@
         <item quantity="one">%d product is running low</item>
         <item quantity="other">%d products are running low</item>
     </plurals>
+    <string name="err_expired">This batch has expired and cannot be sold: %1$s</string>
+    <string name="err_batch_blocked">The sale of this batch was stopped: %1$s</string>
+    <string name="err_batch_differs">This batch number was entered before with another expiry date: %1$s. Check the pack.</string>
+    <string name="err_serials_needed">Enter one different serial number for each piece. %1$s</string>
+    <string name="err_bill_entered">This supplier’s bill was entered before, as %1$s.</string>
+    <string name="err_period_locked">The books are locked until %1$s. Choose a later date, or open the lock in Accounts.</string>
+    <string name="err_total_differs">The items come to %1$s. The printed total is too far away from that. Check prices, discount and GST.</string>
+    <string name="err_transfer_serials">Goods with serial numbers must arrive at once.</string>
+    <string name="err_costing_locked">The costing method can be changed only at the start of a financial year, before goods move.</string>
+    <string name="batch_no">Batch number</string>
+    <string name="expiry">Expiry date</string>
+    <string name="supplier">Supplier</string>
+    <string name="bill_number">Number on the supplier’s bill</string>
+    <string name="reverse_charge">Reverse charge</string>
+    <string name="reverse_charge_return">A reverse charge bill can only be cancelled as a whole</string>
+    <string name="pan">PAN</string>
+    <string name="credit_limit">Credit limit</string>
+    <string name="parts">Parts of the set</string>
+    <string name="tracking">Batch or serial numbers</string>
+    <string name="source">Earlier document</string>
 </resources>

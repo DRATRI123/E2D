@@ -13,7 +13,7 @@ pub trait Env: Send {
 /// Version of the event content, which is the JSON in the audit row.
 const EVENT_SCHEMA: i64 = 1;
 
-const MIGRATIONS: [(&str, &str); 2] = [
+const MIGRATIONS: [(&str, &str); 3] = [
     (
         "0001_core",
         include_str!("../../../migrations/sqlite/0001_core.sql"),
@@ -21,6 +21,10 @@ const MIGRATIONS: [(&str, &str); 2] = [
     (
         "0002_daily_billing",
         include_str!("../../../migrations/sqlite/0002_daily_billing.sql"),
+    ),
+    (
+        "0003_purchases_books",
+        include_str!("../../../migrations/sqlite/0003_purchases_books.sql"),
     ),
 ];
 

@@ -1,9 +1,10 @@
-use crate::{Result, db::Action};
+use crate::{Error, Result, db::Action};
 use bos_domain::Date;
 use bos_ledger::{Account, Journal};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 /// What a journal entry came from.
+#[derive(Clone, Copy)]
 pub(crate) struct Source<'a> {
     pub kind: &'a str,
     pub id: &'a str,
@@ -21,6 +22,7 @@ impl Action<'_> {
         if journal.is_empty() {
             return Ok(());
         }
+        self.check_open(date)?;
         let id = self.id();
         self.tx.prepare_cached(
             "INSERT INTO journal_entries (id,org_id,entry_date,source_type,source_id,reverses_id,created_ms)
@@ -32,19 +34,38 @@ impl Action<'_> {
             "INSERT INTO journal_lines VALUES (?1,?2,(SELECT id FROM accounts WHERE org_id=?3 AND code=?4),?5,?6,?7)",
         )?;
         for (i, l) in journal.lines().iter().enumerate() {
-            let of_customer = [Account::Receivable.code(), Account::CustomerAdvances.code()]
-                .contains(&l.code.as_ref());
+            let of_party = [
+                Account::Receivable,
+                Account::CustomerAdvances,
+                Account::Payable,
+                Account::SupplierAdvances,
+            ]
+            .iter()
+            .any(|a| a.code() == l.code);
             st.execute(params![
                 id,
                 i as i64 + 1,
                 self.ctx.org,
                 l.code,
-                source.party.filter(|_| of_customer),
+                source.party.filter(|_| of_party),
                 l.debit,
                 l.credit
             ])?;
         }
         self.finish(&id)
+    }
+
+    /// The owner can lock the books up to a day. The database refuses entries there as well.
+    pub(crate) fn check_open(&self, date: Date) -> Result<()> {
+        let locked: Option<String> = self
+            .tx
+            .prepare_cached("SELECT locked_until FROM period_locks WHERE org_id=?1")?
+            .query_row([&self.ctx.org], |r| r.get(0))
+            .optional()?;
+        match locked.map(|d| d.parse::<Date>()).transpose()? {
+            Some(d) if date <= d => Err(Error::PeriodLocked(d)),
+            _ => Ok(()),
+        }
     }
 
     /// Posts the mirror image of an earlier entry.

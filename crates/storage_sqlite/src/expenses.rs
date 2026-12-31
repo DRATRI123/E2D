@@ -85,7 +85,7 @@ impl Store {
             }
             let (id, code) = (a.id(), code.to_string());
             a.tx.execute(
-                "INSERT INTO accounts VALUES (?1,?2,?3,?4,'expense',0)",
+                "INSERT INTO accounts (id,org_id,code,name,kind) VALUES (?1,?2,?3,?4,'expense')",
                 params![id, a.ctx.org, code, name],
             )?;
             let after = rows_json(&a.tx, "accounts", "id", &id)?;
@@ -181,7 +181,8 @@ impl Action<'_> {
             .trim()
             .to_string();
         self.tx.execute(
-            "INSERT INTO expenses VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            "INSERT INTO expenses (id,org_id,branch_id,account_id,expense_date,method,amount_paise,paid_to,notes,
+               user_id,device_id,created_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
             params![
                 p.id,
                 self.ctx.org,

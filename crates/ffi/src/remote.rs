@@ -33,6 +33,22 @@ pub enum DocType {
     OpeningDue,
     OpeningAdvance,
     WriteOff,
+    PurchaseOrder,
+    GoodsReceipt,
+    PurchaseInvoice,
+    PurchaseReturn,
+    SelfInvoice,
+    ReverseCharge,
+    PaymentVoucher,
+    OpeningPayable,
+    OpeningPaidAhead,
+}
+
+pub type Side = bos_documents::Side;
+#[uniffi::remote(Enum)]
+pub enum Side {
+    Customer,
+    Supplier,
 }
 
 pub type DocStatus = bos_documents::DocStatus;
@@ -50,6 +66,7 @@ pub enum DocStatus {
     Closed,
     CreditLeft,
     CreditUsed,
+    Final,
     Cancelled,
 }
 
@@ -92,6 +109,11 @@ pub enum Group {
     Orders,
     Challans,
     Notes,
+    PurchaseOrders,
+    GoodsReceipts,
+    Purchases,
+    PurchaseReturns,
+    ReverseCharge,
 }
 
 pub type NoteKind = s::NoteKind;
@@ -144,11 +166,18 @@ pub struct PaymentInput {
     pub method: String,
     pub amount_paise: i64,
     pub reference: String,
+    /// One of the owner's bank accounts. None uses the usual account of the method.
+    #[uniffi(default = None)]
+    pub bank_account: Option<String>,
+    /// Date written on a cheque. None is today.
+    #[uniffi(default = None)]
+    pub cheque_date: Option<Date>,
 }
 
 pub type PaymentListRow = s::PaymentListRow;
 #[uniffi::remote(Record)]
 pub struct PaymentListRow {
+    pub side: Side,
     pub id: String,
     pub number: String,
     pub date: Date,
@@ -174,6 +203,14 @@ pub struct BillLineInput {
     pub discount: Discount,
     /// Line of the quotation, order or challan that this line comes from.
     pub source_item_id: Option<String>,
+    /// Another unit of the product, such as a strip. Empty is the product's own unit.
+    #[uniffi(default = "")]
+    pub unit: String,
+    /// Batch chosen by the user. None takes the one that expires first.
+    #[uniffi(default = None)]
+    pub batch_id: Option<String>,
+    #[uniffi(default = [])]
+    pub serials: Vec<String>,
 }
 
 pub type ChargeLine = s::ChargeLine;
@@ -211,6 +248,9 @@ pub struct BillInput {
     pub source_id: Option<String>,
     /// Reason for selling more than the recorded stock, when the user allowed it.
     pub oversell_reason: Option<String>,
+    /// Reason for selling an expired batch. A pharmacy can never do that.
+    #[uniffi(default = None)]
+    pub expired_reason: Option<String>,
     /// Money taken together with the bill. Several rows for split payment.
     pub payments: Vec<PaymentInput>,
     /// Part of the customer's advance to use for this bill.
@@ -236,7 +276,10 @@ pub struct BillRow {
     pub number: String,
     pub date: Date,
     pub due_date: Option<Date>,
-    pub buyer_name: String,
+    /// The customer, or the supplier of a purchase.
+    pub party_name: String,
+    /// Number on the supplier's own paper.
+    pub ref_number: String,
     pub payable_paise: i64,
     /// Paid part of a bill, or used part of a credit note.
     pub paid_paise: i64,
@@ -288,6 +331,8 @@ pub struct NoteLine {
     pub change_e4: i64,
     /// False when the goods are damaged and do not go back on the shelf.
     pub restock: bool,
+    #[uniffi(default = [])]
+    pub serials: Vec<String>,
 }
 
 pub type NoteInput = s::NoteInput;
@@ -419,4 +464,219 @@ pub struct ImportRun {
     pub created_ms: i64,
     pub rows: i64,
     pub undone: bool,
+}
+
+pub type BatchInput = s::BatchInput;
+#[uniffi::remote(Record)]
+pub struct BatchInput {
+    #[uniffi(default = "")]
+    pub batch_no: String,
+    #[uniffi(default = None)]
+    pub made_on: Option<Date>,
+    /// Last day on which it may be used.
+    #[uniffi(default = None)]
+    pub expires_on: Option<Date>,
+    #[uniffi(default = None)]
+    pub mrp_paise: Option<i64>,
+}
+
+pub type BatchRow = s::BatchRow;
+#[uniffi::remote(Record)]
+pub struct BatchRow {
+    pub id: String,
+    pub product_id: String,
+    pub product_name: String,
+    pub unit: String,
+    pub batch_no: String,
+    pub made_on: Option<Date>,
+    pub expires_on: Option<Date>,
+    pub mrp_paise: Option<i64>,
+    pub blocked: bool,
+    pub qty_e3: i64,
+}
+
+pub type UnitRow = s::UnitRow;
+#[uniffi::remote(Record)]
+pub struct UnitRow {
+    pub unit: String,
+    /// Quantity of the product's own unit in one of these.
+    pub base_qty_e3: i64,
+    pub barcode: String,
+    /// None is worked out from the price of the product.
+    pub selling_price_e4: Option<i64>,
+}
+
+pub type ComboPart = s::ComboPart;
+#[uniffi::remote(Record)]
+pub struct ComboPart {
+    pub product_id: String,
+    pub name: String,
+    pub unit: String,
+    pub qty_e3: i64,
+}
+
+pub type PurchaseLine = s::PurchaseLine;
+#[uniffi::remote(Record)]
+pub struct PurchaseLine {
+    pub product_id: String,
+    /// Goods receipt: the pieces that arrived and are good.
+    pub qty_e3: i64,
+    pub free_qty_e3: i64,
+    pub unit: String,
+    pub unit_price_e4: i64,
+    pub price_includes_tax: bool,
+    pub discount: Discount,
+    pub source_item_id: Option<String>,
+    pub batch: BatchInput,
+    pub serials: Vec<String>,
+    /// Goods receipt: pieces that did not come, and pieces that were sent back at the door.
+    pub short_e3: i64,
+    pub damaged_e3: i64,
+}
+
+pub type PurchaseInput = s::PurchaseInput;
+#[uniffi::remote(Record)]
+pub struct PurchaseInput {
+    pub id: String,
+    /// Order, goods receipt or bill.
+    pub doc_type: DocType,
+    pub party_id: String,
+    pub lines: Vec<PurchaseLine>,
+    pub charges: Vec<ChargeLine>,
+    pub discount: Discount,
+    pub notes: String,
+    pub terms: String,
+    /// Number and date on the supplier's paper.
+    pub ref_number: String,
+    pub ref_date: Option<Date>,
+    /// Day in the books. None is today.
+    pub date: Option<Date>,
+    pub due_date: Option<Date>,
+    /// This business pays the GST to the government instead of the supplier.
+    pub reverse_charge: bool,
+    pub without_tax: bool,
+    pub claim_credit: bool,
+    /// Total printed on the supplier's bill.
+    pub supplier_total: Option<i64>,
+    pub source_id: Option<String>,
+    pub payments: Vec<PaymentInput>,
+    pub use_credit_paise: i64,
+}
+
+pub type Mismatch = s::Mismatch;
+#[uniffi::remote(Enum)]
+pub enum Mismatch {
+    Quantity,
+    Price,
+    Dearer,
+}
+
+pub type Difference = s::Difference;
+#[uniffi::remote(Record)]
+pub struct Difference {
+    pub name: String,
+    pub kind: Mismatch,
+    /// Quantity in thousandths, or price in 1/10000 rupee.
+    pub before: i64,
+    pub now: i64,
+}
+
+pub type StockReason = s::StockReason;
+#[uniffi::remote(Enum)]
+pub enum StockReason {
+    Correction,
+    Damage,
+    Expiry,
+    Sample,
+    OwnUse,
+}
+
+pub type StockChange = s::StockChange;
+#[uniffi::remote(Record)]
+pub struct StockChange {
+    pub product_id: String,
+    /// Above zero adds stock. Only a correction can add.
+    pub change_e3: i64,
+    pub why: StockReason,
+    pub reason: String,
+    pub batch_id: Option<String>,
+    pub batch: BatchInput,
+    pub serials: Vec<String>,
+}
+
+pub type Costing = s::Costing;
+#[uniffi::remote(Enum)]
+pub enum Costing {
+    Average,
+    Fifo,
+}
+
+pub type WarehouseRow = s::WarehouseRow;
+#[uniffi::remote(Record)]
+pub struct WarehouseRow {
+    pub id: String,
+    pub name: String,
+    pub current: bool,
+    pub stock_value_paise: i64,
+}
+
+pub type TransferLine = s::TransferLine;
+#[uniffi::remote(Record)]
+pub struct TransferLine {
+    pub product_id: String,
+    pub batch_id: Option<String>,
+    pub qty_e3: i64,
+    pub serials: Vec<String>,
+}
+
+pub type TransferItem = s::TransferItem;
+#[uniffi::remote(Record)]
+pub struct TransferItem {
+    pub name: String,
+    pub batch_no: String,
+    pub qty_e3: i64,
+}
+
+pub type TransferRow = s::TransferRow;
+#[uniffi::remote(Record)]
+pub struct TransferRow {
+    pub id: String,
+    pub from_name: String,
+    pub to_name: String,
+    pub notes: String,
+    pub date: Date,
+    pub received: bool,
+    pub items: Vec<TransferItem>,
+}
+
+pub type CountRow = s::CountRow;
+#[uniffi::remote(Record)]
+pub struct CountRow {
+    pub id: String,
+    pub name: String,
+    pub date: Date,
+    pub finished: bool,
+    pub items: i64,
+}
+
+pub type CountLine = s::CountLine;
+#[uniffi::remote(Record)]
+pub struct CountLine {
+    pub product_id: String,
+    pub product_name: String,
+    pub unit: String,
+    pub rack: String,
+    pub batch_id: String,
+    pub batch_no: String,
+    pub expected_e3: i64,
+    pub counted_e3: Option<i64>,
+}
+
+pub type StockLevel = s::StockLevel;
+#[uniffi::remote(Record)]
+pub struct StockLevel {
+    pub product_id: String,
+    pub min_e3: i64,
+    pub max_e3: Option<i64>,
+    pub rack: String,
 }

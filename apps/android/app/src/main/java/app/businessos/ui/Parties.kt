@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -35,6 +35,7 @@ import uniffi.bos_core.BillRow
 import uniffi.bos_core.DocType
 import uniffi.bos_core.Group
 import uniffi.bos_core.Party
+import uniffi.bos_core.Side
 import uniffi.bos_core.states
 
 /** Buttons fixed to the bottom, above the keyboard. */
@@ -71,7 +72,7 @@ fun PartiesScreen(open: (String) -> Unit) {
 
 @Composable
 fun partyPages(query: String): Paged<Party> = rememberPaged(query) { last ->
-    read { parties(query, last?.let { listOf(it.name, it.id) }, PAGE.toUInt()) }
+    read { parties(Side.CUSTOMER, query, last?.let { listOf(it.name, it.id) }, PAGE.toUInt()) }
 }
 
 @Composable
@@ -132,7 +133,7 @@ fun PartyScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
 
 @Composable
 fun PartyForm(id: String, onBack: () -> Unit) {
-    val state by rememberLoad(id) { if (id == "new") null else read { party(id) to openingBalance(id) } }
+    val state by rememberLoad(id) { if (id == "new") null else read { party(id) to openingBalance(Side.CUSTOMER, id) } }
     val title = stringResource(if (id == "new") R.string.add_customer else R.string.edit)
     when (val s = state) {
         is Load.Ready -> PartyFields(title, s.value?.first, "", onBack, s.value?.second ?: 0) { onBack() }
@@ -167,7 +168,7 @@ fun PartyFields(title: String, old: Party?, startName: String, onBack: () -> Uni
                     val start = number(balance, 2, "amount") * if (owes) 1 else -1
                     app.write {
                         saveParty(p)
-                        if (start != opening) setOpeningBalance(p.id, start)
+                        if (start != opening) setOpeningBalance(Side.CUSTOMER, p.id, start)
                     }
                     onSaved(app.read { party(p.id) })
                 }

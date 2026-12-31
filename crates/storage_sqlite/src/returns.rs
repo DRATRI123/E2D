@@ -3,14 +3,15 @@
 use crate::billing::{Header, Item as Line};
 use crate::db::{Action, Change};
 use crate::journal::Source;
-use crate::money::{Item, PaymentInput};
+use crate::money::PaymentInput;
+use crate::settle::Item;
 use crate::setup::{clean, clean_lines};
-use crate::stock::Movement;
+use crate::stock::{Movement, in_base};
 use crate::{BillDetail, Error, Result, Store};
-use bos_documents::{DocType, Extras};
+use bos_documents::{DocType, Extras, Side};
 use bos_domain::returns::{Returned, return_part};
 use bos_domain::*;
-use bos_ledger::{Account, Amounts, credit_note, sale, stock_change};
+use bos_ledger::{Account, Amounts, credit_note, sale};
 use rusqlite::params;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -33,7 +34,10 @@ pub struct NoteLine {
     /// For price notes: difference for each unit, always positive.
     pub change_e4: i64,
     /// False when the goods are damaged and do not go back on the shelf.
+    /// Purchase return: false when the goods never came into stock.
     pub restock: bool,
+    /// Pieces that come back, for products with serial numbers.
+    pub serials: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -73,48 +77,50 @@ pub struct NoteTotals {
 }
 
 /// The original line as it was billed.
-struct Original {
-    id: String,
-    product: String,
-    text: [String; 5],
-    qty: i64,
-    free: i64,
-    unit_price: i64,
-    includes_tax: bool,
-    rate: i64,
-    money: [i64; 3],
-    tax: Tax,
-    cost: Paise,
-    tracked: bool,
+pub(crate) struct Original {
+    pub id: String,
+    pub product: String,
+    pub text: [String; 5],
+    pub qty: i64,
+    pub free: i64,
+    pub unit_price: i64,
+    pub includes_tax: bool,
+    pub rate: i64,
+    pub money: [i64; 3],
+    pub tax: Tax,
+    pub cost: Paise,
+    pub tracked: bool,
+    pub unit_base: i64,
+    pub mrp: Option<Paise>,
     /// Earlier returns, and earlier price cuts.
-    back: Returned,
-    back_free: i64,
-    back_money: [i64; 3],
-    back_cost: Paise,
-    cut: Tax,
+    pub back: Returned,
+    pub back_free: i64,
+    pub back_money: [i64; 3],
+    pub back_cost: Paise,
+    pub cut: Tax,
 }
 
-struct NewLine {
-    from: usize,
-    qty: i64,
-    free: i64,
-    unit_price: i64,
-    money: [i64; 3],
-    tax: Tax,
-    cost: Paise,
-    restock: bool,
+pub(crate) struct NewLine {
+    pub from: usize,
+    pub qty: i64,
+    pub free: i64,
+    pub unit_price: i64,
+    pub money: [i64; 3],
+    pub tax: Tax,
+    pub cost: Paise,
+    pub restock: bool,
 }
 
-struct Plan {
-    originals: Vec<Original>,
-    lines: Vec<NewLine>,
-    charges: bool,
-    totals: NoteTotals,
-    party: Option<String>,
-    supply: Supply,
+pub(crate) struct Plan {
+    pub originals: Vec<Original>,
+    pub lines: Vec<NewLine>,
+    pub charges: bool,
+    pub totals: NoteTotals,
+    pub party: Option<String>,
+    pub supply: Supply,
 }
 
-fn minus(a: Tax, b: Tax) -> Tax {
+pub(crate) fn minus(a: Tax, b: Tax) -> Tax {
     Tax {
         taxable: a.taxable - b.taxable,
         cgst: a.cgst - b.cgst,
@@ -171,7 +177,8 @@ fn originals(conn: &rusqlite::Connection, bill: &str) -> Result<Vec<Original>> {
     let mut st = conn.prepare_cached(
         "SELECT i.id,i.product_id,i.name,i.name_alt,i.hsn,i.unit,i.tax_category_code,i.qty_e3,i.free_qty_e3,
                 i.unit_price_e4,i.price_includes_tax,i.rate_bp,i.gross_paise,i.line_discount_paise,
-                i.invoice_discount_paise,i.taxable_paise,i.cgst_paise,i.sgst_paise,i.igst_paise,i.cost_paise,p.track_stock
+                i.invoice_discount_paise,i.taxable_paise,i.cgst_paise,i.sgst_paise,i.igst_paise,i.cost_paise,p.track_stock,
+                i.unit_base_e3,i.mrp_paise
          FROM document_items i JOIN products p ON p.id=i.product_id WHERE i.document_id=?1 ORDER BY i.line_no",
     )?;
     let mut rows = st
@@ -194,6 +201,8 @@ fn originals(conn: &rusqlite::Connection, bill: &str) -> Result<Vec<Original>> {
                 },
                 cost: r.get(19)?,
                 tracked: r.get(20)?,
+                unit_base: r.get(21)?,
+                mrp: r.get(22)?,
                 back: Returned::default(),
                 back_free: 0,
                 back_money: [0; 3],
@@ -207,7 +216,7 @@ fn originals(conn: &rusqlite::Connection, bill: &str) -> Result<Vec<Original>> {
                 i.taxable_paise,i.cgst_paise,i.sgst_paise,i.igst_paise,i.cost_paise
          FROM document_links l JOIN document_items i ON i.id=l.to_item_id
          JOIN documents d ON d.id=i.document_id JOIN document_status s ON s.document_id=d.id
-         WHERE l.from_item_id=?1 AND s.cancelled_ms IS NULL AND d.doc_type='credit_note'",
+         WHERE l.from_item_id=?1 AND s.cancelled_ms IS NULL AND d.doc_type IN ('credit_note','purchase_return')",
     )?;
     for o in &mut rows {
         let mut done = st.query([&o.id])?;
@@ -240,7 +249,7 @@ fn originals(conn: &rusqlite::Connection, bill: &str) -> Result<Vec<Original>> {
     Ok(rows)
 }
 
-fn plan(conn: &rusqlite::Connection, n: &NoteInput) -> Result<Plan> {
+pub(crate) fn plan(conn: &rusqlite::Connection, n: &NoteInput) -> Result<Plan> {
     let (kind, party, supply, payable, round_off, paid, cancelled): (String, Option<String>, String, i64, i64, i64, bool) =
         conn.query_row(
             "SELECT d.doc_type,d.party_id,d.supply,d.payable_paise,d.round_off_paise,s.paid_paise,s.cancelled_ms IS NOT NULL
@@ -252,7 +261,7 @@ fn plan(conn: &rusqlite::Connection, n: &NoteInput) -> Result<Plan> {
     if cancelled {
         return Err(Error::BillCancelled);
     }
-    if !DocType::parse(&kind).is_some_and(DocType::is_bill) {
+    if !DocType::parse(&kind).is_some_and(|t| t.is_bill() || t == DocType::PurchaseInvoice) {
         return Err(Error::Invalid("document_type"));
     }
     let supply = match supply.as_str() {
@@ -291,7 +300,7 @@ fn plan(conn: &rusqlite::Connection, n: &NoteInput) -> Result<Plan> {
         "SELECT coalesce(sum(EXISTS (SELECT 1 FROM document_charges c WHERE c.document_id=d.id)),0),
                 coalesce(sum(d.round_off_paise),0),coalesce(sum(d.payable_paise),0)
          FROM documents d JOIN document_status s ON s.document_id=d.id
-         WHERE d.source_document_id=?1 AND d.doc_type='credit_note' AND s.cancelled_ms IS NULL",
+         WHERE d.source_document_id=?1 AND d.doc_type IN ('credit_note','purchase_return') AND s.cancelled_ms IS NULL",
         [&n.bill_id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
@@ -446,7 +455,9 @@ fn repriced(
 
 impl Action<'_> {
     fn save_note(&self, n: &NoteInput) -> Result<()> {
-        self.head_here(&n.bill_id)?;
+        if self.head_here(&n.bill_id)?.doc_type == DocType::PurchaseInvoice {
+            return self.save_purchase_return(n);
+        }
         let p = plan(&self.tx, n)?;
         let (party, t) = (p.party.as_deref(), p.totals);
         let rise = n.kind == NoteKind::PriceRise;
@@ -506,8 +517,9 @@ impl Action<'_> {
                 signature: old.signature,
                 ..Default::default()
             },
+            bought: None,
         })?;
-        let source = || Source {
+        let source = Source {
             kind: "document",
             id: &n.id,
             party,
@@ -519,7 +531,7 @@ impl Action<'_> {
             } else {
                 credit_note(&amounts)?
             },
-            source(),
+            source,
         )?;
         for (i, l) in p.lines.iter().enumerate() {
             let o = &p.originals[l.from];
@@ -543,24 +555,41 @@ impl Action<'_> {
                 tax: l.tax,
                 cost: l.cost,
                 restocked: l.restock,
+                unit_base: o.unit_base,
+                mrp: o.mrp,
+                parts: &[],
             })?;
             let relation = if n.kind == NoteKind::Return {
                 "returned"
             } else {
                 "corrected"
             };
-            self.link(&o.id, &id, relation, l.qty + l.free)?;
-            if l.restock && o.tracked {
+            let moved = l.qty + l.free;
+            let picks = if n.kind == NoteKind::Return {
+                self.batches_left(&o.id, relation, in_base(moved, o.unit_base))?
+            } else {
+                vec![]
+            };
+            self.save_picks(&id, &picks)?;
+            self.link(&o.id, &id, relation, moved)?;
+            if n.kind == NoteKind::Return {
+                self.return_serials(&o.id, &id, moved, &n.lines[i].serials, l.restock)?;
+            }
+            if l.restock {
                 let m = Movement {
                     kind: "sales_return",
-                    product: &o.product,
                     document: Some(&n.id),
                     reason: &reason,
+                    ..Default::default()
                 };
-                let r = self.receive(m, Qty(l.qty + l.free), l.cost)?;
-                self.post(
-                    &stock_change(Account::CostOfGoods, r.stock_value, r.cost_correction)?,
-                    source(),
+                self.shelve(
+                    &o.id,
+                    moved,
+                    l.cost,
+                    &picks,
+                    m,
+                    Account::CostOfGoods,
+                    source,
                 )?;
             }
         }
@@ -590,6 +619,7 @@ impl Action<'_> {
         let credit = Item::Document(n.id.clone());
         if t.against_bill > 0 {
             self.settle(
+                Side::Customer,
                 &credit,
                 &Item::Document(n.bill_id.clone()),
                 t.against_bill,
@@ -601,10 +631,55 @@ impl Action<'_> {
             if r.amount_paise > open {
                 return Err(Error::PaymentTooLarge);
             }
-            self.pay_out(r, party, &reason, &[(credit, r.amount_paise)])?;
+            self.pay_back(
+                Side::Customer,
+                r,
+                party,
+                &reason,
+                &[(credit, r.amount_paise)],
+            )?;
         }
         if party.is_none() && open != n.refund.as_ref().map_or(0, |r| r.amount_paise) {
             return Err(Error::RefundNeeded);
+        }
+        Ok(())
+    }
+
+    /// Only pieces that were on the bill can come back.
+    pub(crate) fn return_serials(
+        &self,
+        from: &str,
+        to: &str,
+        qty: i64,
+        numbers: &[String],
+        to_shelf: bool,
+    ) -> Result<()> {
+        let sold: i64 = self.tx.query_row(
+            "SELECT count(*) FROM item_serials WHERE item_id=?1",
+            [from],
+            |r| r.get(0),
+        )?;
+        if sold == 0 {
+            return Ok(());
+        }
+        let mut done = 0;
+        for no in numbers {
+            let no = clean(no).to_uppercase();
+            done += self.tx.execute(
+                "INSERT INTO item_serials SELECT ?2,x.id FROM item_serials n JOIN serials x ON x.id=n.serial_id
+                 WHERE n.item_id=?1 AND x.serial_no=?3 AND x.warehouse_id IS NULL",
+                [from, to, &no],
+            )? as i64;
+            if to_shelf {
+                self.tx.execute(
+                    "UPDATE serials SET warehouse_id=?2 WHERE id IN
+                       (SELECT serial_id FROM item_serials WHERE item_id=?1) AND serial_no=?3",
+                    [to, &self.ctx.warehouse, &no],
+                )?;
+            }
+        }
+        if done * 1000 != qty {
+            return Err(Error::SerialsNeeded(String::new()));
         }
         Ok(())
     }

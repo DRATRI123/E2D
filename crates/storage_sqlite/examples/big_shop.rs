@@ -84,7 +84,7 @@ fn main() {
         x.s.products(queries[i % 5], None, 50).unwrap()
     });
     measure("Customer search", |i| {
-        x.s.parties(&format!("ramesh {}", i * 1111), None, 50)
+        x.s.parties(Side::Customer, &format!("ramesh {}", i * 1111), None, 50)
             .unwrap()
     });
     measure("Newest 50 bills", |_| {

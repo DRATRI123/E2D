@@ -3,7 +3,7 @@ use crate::links::rank;
 use crate::{Error, Result, Store};
 use bos_compliance_in::Registration;
 use bos_documents::{
-    DocStatus, DocType, Extras, PrintBill, PrintCharge, PrintLine, PrintTax, Progress, status,
+    DocStatus, DocType, Extras, PrintBill, PrintCharge, PrintLine, PrintTax, Progress, Side, status,
 };
 use bos_domain::*;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -20,6 +20,13 @@ pub enum Group {
     Challans,
     /// Credit and debit notes.
     Notes,
+    PurchaseOrders,
+    GoodsReceipts,
+    /// Bills of suppliers.
+    Purchases,
+    PurchaseReturns,
+    /// Own invoices and records for GST under reverse charge.
+    ReverseCharge,
 }
 
 impl Group {
@@ -30,6 +37,11 @@ impl Group {
             Self::Orders => &[DocType::SalesOrder],
             Self::Challans => &[DocType::DeliveryChallan],
             Self::Notes => &[DocType::CreditNote, DocType::SalesDebitNote],
+            Self::PurchaseOrders => &[DocType::PurchaseOrder],
+            Self::GoodsReceipts => &[DocType::GoodsReceipt],
+            Self::Purchases => &[DocType::PurchaseInvoice],
+            Self::PurchaseReturns => &[DocType::PurchaseReturn],
+            Self::ReverseCharge => &[DocType::SelfInvoice, DocType::ReverseCharge],
         }
     }
 }
@@ -51,7 +63,10 @@ pub struct BillRow {
     pub number: String,
     pub date: Date,
     pub due_date: Option<Date>,
-    pub buyer_name: String,
+    /// The customer, or the supplier of a purchase.
+    pub party_name: String,
+    /// Number on the supplier's own paper.
+    pub ref_number: String,
     pub payable_paise: Paise,
     /// Paid part of a bill, or used part of a credit note.
     pub paid_paise: Paise,
@@ -96,14 +111,14 @@ pub struct BillDetail {
 
 const BILL_ROW: &str = "SELECT d.id,d.doc_type,d.number,d.doc_date,d.due_date,d.buyer_name,d.payable_paise,
     s.paid_paise,s.cancelled_ms IS NOT NULL,s.closed_ms IS NOT NULL,
-    CASE WHEN d.doc_type IN ('quotation','estimate','pro_forma','sales_order','delivery_challan') THEN
+    CASE WHEN d.doc_type IN ('quotation','estimate','pro_forma','sales_order','delivery_challan','purchase_order','goods_receipt') THEN
       (SELECT sum(qty_e3+free_qty_e3) FROM document_items i WHERE i.document_id=d.id) ELSE 0 END,
-    CASE WHEN d.doc_type IN ('quotation','estimate','pro_forma','sales_order','delivery_challan') THEN
+    CASE WHEN d.doc_type IN ('quotation','estimate','pro_forma','sales_order','delivery_challan','purchase_order','goods_receipt') THEN
       (SELECT coalesce(sum(l.qty_e3),0) FROM document_items i JOIN document_links l ON l.from_item_id=i.id
          JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
        WHERE i.document_id=d.id AND l.relation='converted' AND ts.cancelled_ms IS NULL) ELSE 0 END,
     (SELECT coalesce(sum(x.amount_paise),0) FROM settlements x
-      WHERE x.debit_document_id=d.id AND x.credit_document_id IS NOT NULL)
+      WHERE x.debit_document_id=d.id AND x.credit_document_id IS NOT NULL),d.ref_number
     FROM documents d CROSS JOIN document_status s ON s.document_id=d.id";
 
 pub(crate) fn date_col(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Date> {
@@ -141,7 +156,8 @@ fn bill_row(r: &rusqlite::Row, today: Date) -> rusqlite::Result<BillRow> {
         number: r.get(2)?,
         date: date_col(r, 3)?,
         due_date,
-        buyer_name: r.get(5)?,
+        party_name: r.get(5)?,
+        ref_number: r.get(13)?,
         payable_paise: progress.payable,
         paid_paise: progress.settled,
         status: status(doc_type, progress, today),
@@ -174,7 +190,8 @@ impl Store {
         sql += if text.is_empty() {
             " AND ?5=''"
         } else {
-            " AND (instr(lower(d.number),lower(?5))>0 OR instr(lower(d.buyer_name),lower(?5))>0)"
+            " AND (instr(lower(d.number),lower(?5))>0 OR instr(lower(d.buyer_name),lower(?5))>0
+               OR instr(lower(d.ref_number),lower(?5))>0)"
         };
         if f.unpaid {
             sql += " AND s.cancelled_ms IS NULL AND s.paid_paise<d.payable_paise";
@@ -187,13 +204,17 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Unpaid bills of a customer, oldest first, for choosing what a payment is for.
-    pub fn unpaid_bills(&self, party: &str) -> Result<Vec<BillRow>> {
+    /// Unpaid bills of a customer or supplier, oldest first, for choosing what a payment is for.
+    pub fn unpaid_bills(&self, side: Side, party: &str) -> Result<Vec<BillRow>> {
         let today = self.today();
+        let types = match side {
+            Side::Customer => "'tax_invoice','bill_of_supply','sales_debit_note','opening_due'",
+            Side::Supplier => "'purchase_invoice','opening_payable'",
+        };
         let mut st = self.conn.prepare_cached(&format!(
             "{BILL_ROW} WHERE d.party_id=?1 AND s.cancelled_ms IS NULL AND s.paid_paise<d.payable_paise
-             AND d.doc_type IN ('tax_invoice','bill_of_supply','sales_debit_note','opening_due')
-             ORDER BY d.doc_type<>'opening_due',d.doc_date,d.id"
+             AND d.doc_type IN ({types})
+             ORDER BY d.doc_type NOT IN ('opening_due','opening_payable'),coalesce(d.ref_date,d.doc_date),d.id"
         ))?;
         let rows = st.query_map([party], |r| bill_row(r, today))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -238,14 +259,19 @@ impl Store {
             DocStatus::Open | DocStatus::PartlyDone | DocStatus::Expired
         );
         let next = if t.converts() && open && !closed {
-            [
-                DocType::SalesOrder,
-                DocType::DeliveryChallan,
-                DocType::TaxInvoice,
-            ]
-            .into_iter()
-            .filter(|n| rank(*n) > rank(t))
-            .collect()
+            let steps = match t.side() {
+                Side::Customer => [
+                    DocType::SalesOrder,
+                    DocType::DeliveryChallan,
+                    DocType::TaxInvoice,
+                ],
+                Side::Supplier => [
+                    DocType::PurchaseOrder,
+                    DocType::GoodsReceipt,
+                    DocType::PurchaseInvoice,
+                ],
+            };
+            steps.into_iter().filter(|n| rank(*n) > rank(t)).collect()
         } else {
             vec![]
         };
@@ -265,7 +291,7 @@ impl Store {
     fn payments_of(&self, id: &str) -> Result<Vec<PaymentRow>> {
         let mut st = self.conn.prepare_cached(
             "SELECT coalesce(p.id,d.id),CASE WHEN p.id IS NULL THEN d.doc_type WHEN p.direction='in' THEN 'receipt_voucher'
-                    ELSE 'refund_voucher' END,
+                    WHEN p.side='supplier' THEN 'payment_voucher' ELSE 'refund_voucher' END,
                     coalesce(p.number,d.number),coalesce(p.pay_date,d.doc_date),coalesce(p.method,''),s.amount_paise,
                     coalesce(p.reference,'')
              FROM settlements s
@@ -396,8 +422,8 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
     Ok(conn.query_row(
         "SELECT d.number,d.doc_date,d.registration_type,coalesce(d.place_of_supply,''),d.supply,d.discount_paise,
                 d.taxable_paise,d.cgst_paise,d.sgst_paise,d.igst_paise,d.round_off_paise,d.payable_paise,
-                d.doc_type,d.supply_reason,d.due_date,d.notes,d.terms,o.number,o.doc_date
-         FROM documents d LEFT JOIN documents o ON o.id=d.source_document_id AND d.doc_type IN ('credit_note','sales_debit_note')
+                d.doc_type,d.supply_reason,d.due_date,d.notes,d.terms,coalesce(nullif(o.ref_number,''),o.number),coalesce(o.ref_date,o.doc_date)
+         FROM documents d LEFT JOIN documents o ON o.id=d.source_document_id AND d.doc_type IN ('credit_note','sales_debit_note','purchase_return')
          WHERE d.id=?1",
         [id],
         |r| {

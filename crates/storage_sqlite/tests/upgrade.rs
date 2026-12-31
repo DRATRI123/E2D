@@ -89,3 +89,62 @@ fn r1_shop_opens_and_keeps_working() {
     assert_eq!(note.row.payable_paise, payable);
     x.assert_sound();
 }
+
+/// `data/r2_shop.db` was written by the released R2 code (commit 2665492): bills with free
+/// quantity and charges, a cancelled bill, a return, a quotation, an order and a challan that are
+/// partly billed, opening balances, receipts, a refund, an expense and a draft.
+#[test]
+fn r2_shop_opens_and_keeps_working() {
+    let path = temp_db();
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/r2_shop.db"),
+        &path,
+    )
+    .unwrap();
+    let before = numbers(&raw(&path), SAME);
+    let env = env(78);
+    let mut x = Shop {
+        s: open(&path, &env),
+        env,
+        path: path.clone(),
+    };
+    let after = numbers(&x.raw(), SAME);
+    assert_eq!(after[..6], before[..6]);
+    assert_eq!(after[6], before[6] + 1);
+    x.assert_sound();
+    let [broken, units, customers] = numbers(
+        &x.raw(),
+        [
+            "SELECT count(*) FROM pragma_foreign_key_check",
+            "SELECT count(*) FROM document_items WHERE unit_base_e3<>1000",
+            "SELECT count(*) FROM parties WHERE is_customer=0",
+        ],
+    );
+    assert_eq!((broken, units, customers), (0, 0, 0));
+    assert!(path.with_extension("before-v3.bak").exists());
+
+    // Every open order and challan can still be billed, and every document cancelled.
+    let open = |x: &Shop, group| {
+        let f = bos_storage_sqlite::BillFilter {
+            group,
+            ..Default::default()
+        };
+        x.s.bills(&f, None, 100).unwrap()
+    };
+    use bos_documents::DocType;
+    use bos_storage_sqlite::Group;
+    for group in [Group::Orders, Group::Challans] {
+        for d in open(&x, group) {
+            if let Ok(b) = x.s.convert(&d.id, DocType::TaxInvoice) {
+                x.s.finalize_bill(&b).unwrap();
+                x.assert_sound();
+            }
+        }
+    }
+    for group in [Group::Notes, Group::Bills, Group::Challans, Group::Orders] {
+        for d in open(&x, group) {
+            let _ = x.s.cancel_bill(&d.id, "test", None);
+            x.assert_sound();
+        }
+    }
+}

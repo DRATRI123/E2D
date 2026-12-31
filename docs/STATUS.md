@@ -1,6 +1,6 @@
 # Status
 
-Release in work: **R2: daily billing for one shop**. Updated 2026-12-31.
+Release in work: **R3: purchases, stock and accounts**. R2 waits for the owner's 7 days in the shop. Updated 2026-12-31.
 
 The words mean (SPEC section 33): **Testing** = automated tests pass, waiting for a check on a real phone. **Verified** = checked on a real phone. Nothing is Verified yet, because no real phone was available. The owner's test is in [PHONE_TEST.md](PHONE_TEST.md).
 
@@ -65,6 +65,15 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Save all or nothing | Testing | Failure forced at every write; process killed 12 times | |
 | Check my data | Testing | Finds 4 kinds of damaged totals in a test | Takes about 8 seconds with 100,000 bills on a computer, longer on a phone. See [benchmarks](benchmarks.md) |
 | Outbox and audit row for every action | Testing | Storage tests | Nothing is sent until R4 |
+
+## R3 so far (no screens yet)
+
+| Feature | Status | Test evidence | Known limits |
+|---|---|---|---|
+| Suppliers, order, goods receipt in parts, bill, return, payments | In development | `purchases.rs`: scenarios 7 and 13 | No screens yet |
+| Reverse charge with own invoice | In development | `purchases.rs` | Only whole cancelling. **Accountant should check** |
+| Batches, expiry, first to expire first, serial numbers | In development | `store_room.rs`: scenario 15 | No screens yet |
+| Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | No screens yet |
 
 ## Not in R2
 

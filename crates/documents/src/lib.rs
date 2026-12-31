@@ -22,12 +22,50 @@ pub enum DocType {
     OpeningAdvance,
     /// Dues that the owner gave up.
     WriteOff,
+    PurchaseOrder,
+    GoodsReceipt,
+    PurchaseInvoice,
+    /// Goods or money back from a supplier.
+    PurchaseReturn,
+    /// Own invoice for a reverse-charge purchase from a supplier without GST registration.
+    SelfInvoice,
+    /// GST that this business pays itself on the bill of a registered supplier.
+    ReverseCharge,
+    PaymentVoucher,
+    /// Money owed to a supplier, or paid ahead, before the app was used.
+    OpeningPayable,
+    OpeningPaidAhead,
+}
+
+/// Which ledger of a party a record belongs to. The two are never mixed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Customer,
+    Supplier,
+}
+
+impl Side {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Customer => "customer",
+            Self::Supplier => "supplier",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        if s == "supplier" {
+            Self::Supplier
+        } else {
+            Self::Customer
+        }
+    }
 }
 
 use DocType::*;
 
 /// Type, stored name and the letter added to the device code, so each type has its own series.
-const TYPES: [(DocType, &str, &str); 14] = [
+const TYPES: [(DocType, &str, &str); 23] = [
     (TaxInvoice, "tax_invoice", ""),
     (BillOfSupply, "bill_of_supply", "B"),
     (Quotation, "quotation", "Q"),
@@ -42,6 +80,15 @@ const TYPES: [(DocType, &str, &str); 14] = [
     (OpeningDue, "opening_due", "X"),
     (OpeningAdvance, "opening_advance", "Y"),
     (WriteOff, "write_off", "W"),
+    (PurchaseOrder, "purchase_order", "O"),
+    (GoodsReceipt, "goods_receipt", "G"),
+    (PurchaseInvoice, "purchase_invoice", "I"),
+    (PurchaseReturn, "purchase_return", "T"),
+    (SelfInvoice, "self_invoice", "Z"),
+    (ReverseCharge, "reverse_charge", "H"),
+    (PaymentVoucher, "payment_voucher", "M"),
+    (OpeningPayable, "opening_payable", "J"),
+    (OpeningPaidAhead, "opening_paid_ahead", "K"),
 ];
 
 impl DocType {
@@ -78,7 +125,26 @@ impl DocType {
     }
     /// It can be turned into an order, challan or bill.
     pub fn converts(self) -> bool {
-        self.is_offer() || self == DeliveryChallan
+        self.is_offer() || matches!(self, DeliveryChallan | PurchaseOrder | GoodsReceipt)
+    }
+    /// This business owes a supplier because of it.
+    pub fn is_payable(self) -> bool {
+        matches!(self, PurchaseInvoice | OpeningPayable)
+    }
+    /// A supplier owes goods or money because of it.
+    pub fn is_claim(self) -> bool {
+        matches!(self, PurchaseReturn | OpeningPaidAhead)
+    }
+    pub fn side(self) -> Side {
+        match self {
+            PurchaseOrder | GoodsReceipt | PurchaseInvoice | PurchaseReturn | SelfInvoice
+            | ReverseCharge | PaymentVoucher | OpeningPayable | OpeningPaidAhead => Side::Supplier,
+            _ => Side::Customer,
+        }
+    }
+    /// It changes a bill that exists already.
+    pub fn is_note(self) -> bool {
+        matches!(self, CreditNote | SalesDebitNote | PurchaseReturn)
     }
 }
 
@@ -127,6 +193,8 @@ pub enum DocStatus {
     /// Credit notes: money still waits for the customer, or it is all used.
     CreditLeft,
     CreditUsed,
+    /// Final, and nothing has to follow.
+    Final,
     Cancelled,
 }
 
@@ -150,8 +218,9 @@ pub fn status(t: DocType, p: Progress, today: Date) -> DocStatus {
     let late = p.due_date.is_some_and(|d| d < today);
     match () {
         _ if p.cancelled => DocStatus::Cancelled,
-        _ if t.is_credit() && p.settled < p.payable => DocStatus::CreditLeft,
-        _ if t.is_credit() => DocStatus::CreditUsed,
+        _ if matches!(t, SelfInvoice | ReverseCharge) => DocStatus::Final,
+        _ if (t.is_credit() || t.is_claim()) && p.settled < p.payable => DocStatus::CreditLeft,
+        _ if t.is_credit() || t.is_claim() => DocStatus::CreditUsed,
         _ if t.converts() && p.converted >= p.quantity && p.quantity > 0 => DocStatus::Done,
         _ if p.closed => DocStatus::Closed,
         _ if t.converts() && p.converted > 0 => DocStatus::PartlyDone,
