@@ -97,7 +97,7 @@ You can do this in the sample business first: More → Try with sample data.
 | 3 | Pay supplier: a part of it. Then Statement | Bill, payment and what is left |
 | 4 | A product with "Batches and expiry". Buy two batches with different dates, then sell | The batch that expires first is taken |
 | 5 | A batch with an old date. Try to sell it | Refused |
-| 6 | More → Counter → Start shift with the cash in the drawer. Scan or type three products → Take payment → 500 | The right change. The next sale starts at once |
+| 6 | More → Counter → Start shift with the cash in the drawer. Scan or type three products → Take money → 500 → Save | "Bill saved" with the change to give back. Next bill: the counter is empty |
 | 7 | Close shift, count the cash | Right, or how much is missing |
 | 8 | More → Stock → Stock count: count two products, one of them wrong | Only the counted ones change |
 | 9 | More → Stock → Price labels. Print one page at 100 % and scan it with the app | The product is found |
