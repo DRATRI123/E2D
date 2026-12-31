@@ -58,7 +58,7 @@ fun PartiesScreen(open: (String) -> Unit) {
         Column(Modifier.padding(pad)) {
             SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp))
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
-                pagedRows(paged, { it.id }, empty = {
+                pagedRows(paged, empty = {
                     if (query.isEmpty()) EmptyBox(
                         R.drawable.ic_people, stringResource(R.string.no_customers), stringResource(R.string.no_customers_text),
                         stringResource(R.string.add_customer) to { open("partyform/new") },
@@ -123,7 +123,7 @@ fun PartyScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
                     }
                 }
             }
-            pagedRows(bills, { it.id }, empty = { Muted(stringResource(R.string.no_bills), Modifier.padding(16.dp)) }) {
+            pagedRows(bills, empty = { Muted(stringResource(R.string.no_bills), Modifier.padding(16.dp)) }) {
                 BillListRow(it) { open("bill/${it.id}") }
             }
         }

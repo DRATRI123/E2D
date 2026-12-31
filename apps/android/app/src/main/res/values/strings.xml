@@ -241,7 +241,7 @@
     <string name="backup_help">Encrypted copy of all data, and restore</string>
     <string name="backup_now">Back up now</string>
     <string name="backup_ok">The backup was opened and checked. Documents: %1$d. Products: %2$d. Customers: %3$d.</string>
-    <string name="backup_old">Last backup %1$d days ago</string>
+    <string name="backup_old">Days since the last backup: %1$d</string>
     <string name="backup_problems">This data has problems. Open “Check my data” to see them.</string>
     <string name="backup_text">If the phone is lost or broken, only a backup outside the phone brings your bills back.</string>
     <string name="bank_and_upi">Bank and UPI</string>
@@ -333,8 +333,8 @@
     <string name="export_all">Export all data to Excel</string>
     <string name="export_all_help">All customers, products, bills and payments as an Excel file. This file is not encrypted.</string>
     <string name="export_help">The file has all rows. You find it in Downloads.</string>
-    <string name="file_rows">%1$s: %2$d rows</string>
-    <string name="first_rows">Shown: the first %1$d of %2$d rows. Export to see all.</string>
+    <string name="file_rows">%1$s, rows: %2$d</string>
+    <string name="first_rows">Rows shown: %1$d of %2$d. Export to see all.</string>
     <string name="folder_help">Once a day the app saves a new backup here when you open it. Best is a folder on a memory card or USB drive, or one that goes to your cloud. The newest 10 are kept.</string>
     <string name="folder_set">Folder: %1$s</string>
     <string name="for_bill">For bill %1$s</string>
@@ -354,11 +354,11 @@
     <string name="held_bills_text">A bill that you put aside waits here.</string>
     <string name="hold">Hold</string>
     <string name="import_help">Products and customers from Excel or CSV</string>
-    <string name="import_now">Import %1$d rows</string>
+    <string name="import_now">Import these rows: %1$d</string>
     <string name="import_tax_help">Used for rows without a rate in the file.</string>
     <string name="import_text">Bring your list from Excel or another app. First the file is only checked. Nothing is saved before you say so.</string>
     <string name="import_title">Import from Excel</string>
-    <string name="imported">%1$d rows imported</string>
+    <string name="imported">Imported rows: %1$d</string>
     <string name="in_use">In use</string>
     <string name="keep_as_advance">Keep as advance</string>
     <string name="last_backup">Last backup: %1$s</string>
@@ -443,7 +443,7 @@
     <string name="printer">Receipt printer</string>
     <string name="printer_help">Bluetooth printer, 58 or 80 mm</string>
     <string name="problem">Problem</string>
-    <string name="profit_help">Money received is not profit. Net profit comes from the accounts: sales without GST, less cost of goods and expenses.</string>
+    <string name="profit_help">Money received is not profit. Net profit comes from the accounts: sales without GST, less cost of goods and expenses. A product without a purchase price counts as full profit, so fill in purchase prices.</string>
     <string name="profit_of_bill">Profit on this bill: %1$s (only you see this)</string>
     <string name="qr_no_proof">A scanned code is not proof of payment. Look in your bank or UPI app first, then write the payment down.</string>
     <string name="quantity_back">Quantity coming back</string>

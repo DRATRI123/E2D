@@ -41,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -159,7 +160,8 @@ fun MainButton(text: String, action: Action, modifier: Modifier = Modifier, enab
 
 @Composable
 fun SecondButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled) { Text(text, textAlign = TextAlign.Center) }
+    val colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, colors = colors) { Text(text, textAlign = TextAlign.Center) }
 }
 
 @Composable
@@ -479,16 +481,16 @@ fun <T> Loaded(state: Load<T>, content: @Composable (T) -> Unit) = when (state) 
 /** The rows of a paged list, with its waiting, error and empty states. */
 fun <T> LazyListScope.pagedRows(
     paged: Paged<T>,
-    key: (T) -> Any,
     empty: @Composable () -> Unit,
     row: @Composable (T) -> Unit,
 ) {
-    itemsIndexed(paged.items, key = { _, it -> key(it) }) { i, it ->
+    // Without keys the list stays at its top when a newer record is added above.
+    itemsIndexed(paged.items) { i, it ->
         if (i >= paged.items.size - 15) LaunchedEffect(paged, paged.items.size) { paged.next() }
         row(it)
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
     }
-    item(key = "end") {
+    item {
         val error = paged.error
         when {
             error != null -> ErrorBox(error, Modifier.padding(16.dp))

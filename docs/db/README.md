@@ -1,7 +1,7 @@
 # Database design
 
-- `migrations/sqlite/0001_core.sql`: the real R1 tables.
-- `docs/db/design_r2_r4.sql`: the planned tables for R2, R3 and R4. A test (`crates/storage_sqlite/tests/design.rs`) adds them to a database that already has a bill, so the plan is known to fit.
+- `migrations/sqlite/`: the real tables. `0001_core.sql` is R1, `0002_daily_billing.sql` adds R2. A new step runs in one transaction after an automatic copy of the file.
+- `docs/db/design_r3_r4.sql`: the planned tables for R3 and R4. A test (`crates/storage_sqlite/tests/design.rs`) adds them to a database that already has a bill, so the plan is known to fit.
 - PostgreSQL gets the same tables in R4, with `org_id` on every table and row-level security.
 
 ## Rules used everywhere

@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
@@ -81,7 +84,10 @@ fun BusinessApp() {
             else -> Column {
                 if (app.demo) DemoBanner()
                 // Closing the sample business starts the screens of the real one afresh.
-                key(app.demo) { Main() }
+                key(app.demo) {
+                    val top = if (app.demo) WindowInsets.statusBars else WindowInsets(0)
+                    Box(Modifier.consumeWindowInsets(top)) { Main() }
+                }
             }
         }
     }
@@ -132,7 +138,7 @@ private fun Main() {
     val onTab = Tab.entries.any { it.route == route }
     Scaffold(
         // Each screen has its own top bar and handles the system bars itself.
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (onTab) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 for (t in Tab.entries) NavigationBarItem(

@@ -43,10 +43,11 @@ import uniffi.bos_core.Product
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MethodChips(selected: Method?, allowLater: Boolean = false, onPick: (Method?) -> Unit) {
+fun MethodChips(selected: Method?, allowLater: Boolean = false, more: @Composable () -> Unit = {}, onPick: (Method?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in Method.entries) FilterChip(selected == m, { onPick(m) }, { Text(stringResource(m.label)) })
         if (allowLater) FilterChip(selected == null, { onPick(null) }, { Text(stringResource(R.string.not_paid_yet)) })
+        more()
     }
 }
 
@@ -68,7 +69,7 @@ fun CustomerPicker(onBack: () -> Unit, onPick: suspend (Party?) -> Unit) {
                 if (query.isEmpty()) item(key = "walk-in") {
                     MenuRow(stringResource(R.string.walk_in), stringResource(R.string.walk_in_help)) { pick(null) }
                 }
-                pagedRows(paged, { it.id }, empty = {
+                pagedRows(paged, empty = {
                     EmptyBox(
                         R.drawable.ic_people,
                         stringResource(if (query.isEmpty()) R.string.no_customers else R.string.nothing_found),
@@ -106,7 +107,7 @@ fun ItemPicker(onDone: () -> Unit) {
         Column(Modifier.padding(pad)) {
             SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp)) { scanning = true }
             LazyColumn {
-                pagedRows(paged, { it.id }, empty = {
+                pagedRows(paged, empty = {
                     EmptyBox(
                         R.drawable.ic_box,
                         stringResource(if (query.isEmpty()) R.string.no_products else R.string.nothing_found),

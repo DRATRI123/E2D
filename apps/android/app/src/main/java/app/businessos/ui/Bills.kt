@@ -55,7 +55,7 @@ fun BillsScreen(open: (String) -> Unit) {
                 unpaid, { unpaid = !unpaid }, { Text(stringResource(R.string.only_unpaid)) }, Modifier.padding(horizontal = 16.dp),
             )
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
-                pagedRows(paged, { it.id }, empty = {
+                pagedRows(paged, empty = {
                     if (query.isNotEmpty()) return@pagedRows NothingFound(query)
                     val start = list.start
                     EmptyBox(

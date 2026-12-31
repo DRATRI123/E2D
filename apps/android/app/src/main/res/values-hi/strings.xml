@@ -240,7 +240,7 @@
     <string name="backup_help">पूरे डेटा की एन्क्रिप्टेड कॉपी, और उसे वापस लाना</string>
     <string name="backup_now">अभी बैकअप लें</string>
     <string name="backup_ok">बैकअप खोलकर जाँचा गया। दस्तावेज़: %1$d, उत्पाद: %2$d, ग्राहक: %3$d।</string>
-    <string name="backup_old">पिछला बैकअप %1$d दिन पहले</string>
+    <string name="backup_old">पिछले बैकअप को हुए दिन: %1$d</string>
     <string name="backup_problems">इस डेटा में गड़बड़ी है। देखने के लिए “मेरा डेटा जाँचें” खोलें।</string>
     <string name="backup_text">फ़ोन खो जाए या टूट जाए तो सिर्फ़ फ़ोन से बाहर रखा बैकअप ही आपके बिल वापस ला सकता है।</string>
     <string name="bank_and_upi">बैंक और UPI</string>
@@ -332,8 +332,8 @@
     <string name="export_all">पूरा डेटा Excel में निकालें</string>
     <string name="export_all_help">सभी ग्राहक, उत्पाद, बिल और भुगतान एक Excel फ़ाइल में। यह फ़ाइल एन्क्रिप्टेड नहीं है।</string>
     <string name="export_help">फ़ाइल में सभी पंक्तियाँ होती हैं। वह डाउनलोड में मिलेगी।</string>
-    <string name="file_rows">%1$s: %2$d पंक्तियाँ</string>
-    <string name="first_rows">%2$d में से पहली %1$d पंक्तियाँ दिख रही हैं। सब देखने के लिए निकालें।</string>
+    <string name="file_rows">%1$s, पंक्तियाँ: %2$d</string>
+    <string name="first_rows">दिख रही पंक्तियाँ: %2$d में से %1$d। सब देखने के लिए निकालें।</string>
     <string name="folder_help">ऐप खोलने पर दिन में एक बार यहाँ नया बैकअप बनता है। मेमोरी कार्ड, USB ड्राइव या आपके क्लाउड का फ़ोल्डर सबसे अच्छा है। सबसे नए 10 बैकअप रखे जाते हैं।</string>
     <string name="folder_set">फ़ोल्डर: %1$s</string>
     <string name="for_bill">बिल %1$s के लिए</string>
@@ -353,11 +353,11 @@
     <string name="held_bills_text">जो बिल आप अलग रखते हैं वह यहाँ रुकता है।</string>
     <string name="hold">रोकें</string>
     <string name="import_help">Excel या CSV से उत्पाद और ग्राहक</string>
-    <string name="import_now">%1$d पंक्तियाँ इम्पोर्ट करें</string>
+    <string name="import_now">ये पंक्तियाँ इम्पोर्ट करें: %1$d</string>
     <string name="import_tax_help">जिन पंक्तियों में दर नहीं है उनके लिए।</string>
     <string name="import_text">Excel या दूसरे ऐप से अपनी सूची लाएँ। पहले फ़ाइल सिर्फ़ जाँची जाती है। आपके कहने से पहले कुछ सेव नहीं होता।</string>
     <string name="import_title">Excel से इम्पोर्ट</string>
-    <string name="imported">%1$d पंक्तियाँ इम्पोर्ट हुईं</string>
+    <string name="imported">इम्पोर्ट हुई पंक्तियाँ: %1$d</string>
     <string name="in_use">उपयोग में</string>
     <string name="keep_as_advance">अग्रिम रखें</string>
     <string name="last_backup">पिछला बैकअप: %1$s</string>
@@ -442,7 +442,7 @@
     <string name="printer">रसीद प्रिंटर</string>
     <string name="printer_help">ब्लूटूथ प्रिंटर, 58 या 80 mm</string>
     <string name="problem">गड़बड़ी</string>
-    <string name="profit_help">मिला हुआ पैसा लाभ नहीं है। शुद्ध लाभ खातों से आता है: बिना GST की बिक्री, घटाकर सामान की लागत और खर्च।</string>
+    <string name="profit_help">मिला हुआ पैसा लाभ नहीं है। शुद्ध लाभ खातों से आता है: बिना GST की बिक्री, घटाकर सामान की लागत और खर्च। जिस उत्पाद का खरीद मूल्य खाली है उसकी पूरी बिक्री लाभ गिनी जाती है, इसलिए खरीद मूल्य भरें।</string>
     <string name="profit_of_bill">इस बिल पर लाभ: %1$s (यह सिर्फ़ आपको दिखता है)</string>
     <string name="qr_no_proof">कोड स्कैन होना भुगतान का सबूत नहीं है। पहले अपने बैंक या UPI ऐप में देखें, फिर भुगतान लिखें।</string>
     <string name="quantity_back">वापस आई मात्रा</string>

@@ -26,7 +26,7 @@ fun PaymentsScreen(onBack: () -> Unit, open: (String) -> Unit) {
     val paged = rememberPaged<PaymentListRow> { last -> read { payments(null, last?.id, PAGE.toUInt()) } }
     Screen(stringResource(R.string.payments), onBack) { pad ->
         LazyColumn(Modifier.padding(pad)) {
-            pagedRows(paged, { it.id }, empty = {
+            pagedRows(paged, empty = {
                 EmptyBox(R.drawable.ic_bill, stringResource(R.string.nothing_here), stringResource(R.string.no_payments_text))
             }) { PaymentRow(it) { open("payment/${it.id}") } }
         }
@@ -157,7 +157,7 @@ fun ExpensesScreen(onBack: () -> Unit, open: (String) -> Unit) {
         BottomArea { SecondButton(stringResource(R.string.add_expense), Modifier.fillMaxWidth()) { open("expense") } }
     }) { pad ->
         LazyColumn(Modifier.padding(pad)) {
-            pagedRows(paged, { it.id }, empty = {
+            pagedRows(paged, empty = {
                 EmptyBox(R.drawable.ic_bill, stringResource(R.string.nothing_here), stringResource(R.string.no_expenses_text))
             }) { e ->
                 val more = listOf(day(e.date), methodName(e.method), e.paidTo, e.notes, e.cancelReason).filter { it.isNotEmpty() }

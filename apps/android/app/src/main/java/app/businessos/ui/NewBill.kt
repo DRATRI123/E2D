@@ -202,16 +202,17 @@ private fun SaveArea(state: Load<BillPreview?>, action: Action, onSaved: (String
             if (party != null && party.advancePaise > 0) {
                 SwitchRow(stringResource(R.string.use_advance_of, rupees(party.advancePaise)), useAdvance) { useAdvance = it }
             }
-            MethodChips(method.takeIf { split.isEmpty() }, allowLater = split.isEmpty()) {
+            MethodChips(method.takeIf { split.isEmpty() }, allowLater = split.isEmpty(), more = {
+                FilterChip(split.isNotEmpty(), { splitting = true }, {
+                    Text(
+                        if (split.isEmpty()) stringResource(R.string.split_payment)
+                        else split.map { methodName(it.method) + " " + rupees(it.amountPaise) }.joinToString(" + "),
+                    )
+                })
+            }) {
                 method = it
                 split = emptyList()
             }
-            FilterChip(split.isNotEmpty(), { splitting = true }, {
-                Text(
-                    if (split.isEmpty()) stringResource(R.string.split_payment)
-                    else split.map { methodName(it.method) + " " + rupees(it.amountPaise) }.joinToString(" + "),
-                )
-            })
         }
         MainButton(
             when {

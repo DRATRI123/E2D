@@ -56,7 +56,7 @@ fun ProductsScreen(open: (String) -> Unit) {
         Column(Modifier.padding(pad)) {
             SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp)) { scanning = true }
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
-                pagedRows(paged, { it.id }, empty = {
+                pagedRows(paged, empty = {
                     if (query.isEmpty()) EmptyBox(
                         R.drawable.ic_box, stringResource(R.string.no_products), stringResource(R.string.start_text),
                         stringResource(R.string.add_product) to { open("product/new") },
