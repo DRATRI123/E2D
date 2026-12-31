@@ -6,7 +6,6 @@ use crate::text::wrap;
 use crate::{CopyMark, Pictures};
 use bos_documents::{DocType, Paper, PrintBill, PrintLine, PrintOptions};
 use bos_domain::format::{money, percent, quantity};
-use bos_domain::words;
 
 pub(crate) struct Column {
     pub title: String,
@@ -451,11 +450,8 @@ impl Page<'_> {
         let room = label_x - left - 20.0;
         c.left(left, top, SMALL, &self.t("in-words"));
         let mut y = top + 13.0;
-        if lang.amount_words().0 {
-            y = c.block(left, y, room, BODY, &words::hindi(b.payable));
-        }
-        if lang.amount_words().1 {
-            y = c.block(left, y, room, BODY, &words::english(b.payable));
+        for words in lang.amount_words(b.payable) {
+            y = c.block(left, y, room, BODY, &words);
         }
         // Short notes and terms fit in the empty space beside the totals.
         let texts = self.note_texts();

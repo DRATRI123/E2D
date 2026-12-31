@@ -242,7 +242,7 @@ fun YearsScreen(onBack: () -> Unit) {
                 Text(if (until == null) stringResource(R.string.nothing_locked) else stringResource(R.string.locked_until, day(until)))
                 Muted(stringResource(R.string.locked_help))
                 SecondButton(stringResource(R.string.change)) { locking = true }
-                Section(stringResource(R.string.years))
+                Section(stringResource(R.string.close_year))
                 Muted(stringResource(R.string.close_year_help))
                 for (y in years) Panel {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

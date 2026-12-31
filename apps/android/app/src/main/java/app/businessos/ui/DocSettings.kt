@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.bos_core.BillFilter
+import uniffi.bos_core.Choice
 import uniffi.bos_core.CoreException
 import uniffi.bos_core.DocSettings
 import uniffi.bos_core.Group
@@ -117,10 +118,16 @@ fun DesignScreen(onBack: () -> Unit, open: (String) -> Unit) {
             ), p.paper.name,
         ) { set(s.copy(print = p.copy(paper = Paper.valueOf(it)))) }
         Section(stringResource(R.string.bill_language))
-        Chips(
-            listOf("en" to stringResource(R.string.english), "hi" to stringResource(R.string.hindi), "both" to stringResource(R.string.both)),
-            (language as? Load.Ready)?.value,
-        ) { scopeAction.run { app.write { setSetting("bill_language", it) } } }
+        val now = (language as? Load.Ready)?.value?.replace("both", "hi+en")
+        val own = now?.removeSuffix("+en")
+        PickField(stringResource(R.string.bill_language), LANGUAGES.map { (code, name) -> Choice(code, name, name) }, own) {
+            scopeAction.run { app.write { setSetting("bill_language", if (it != "en" && now != own) "$it+en" else it) } }
+        }
+        if (now != null && own != "en") SwitchRow(stringResource(R.string.english_beside), now != own, stringResource(R.string.english_beside_help)) {
+            scopeAction.run { app.write { setSetting("bill_language", if (it) "$own+en" else own!!) } }
+        }
+        // Said here because this paper goes to customers.
+        if (own != null && own != "en") Muted(stringResource(R.string.words_review))
         Section(stringResource(R.string.colour))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((hex, name) in COLOURS) ColourDot(hex, stringResource(name), p.color == hex) { set(s.copy(print = p.copy(color = hex))) }

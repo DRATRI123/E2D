@@ -147,7 +147,7 @@ fun PartyScreen(id: String, onBack: () -> Unit, open: (String) -> Unit) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             SecondButton(stringResource(if (buying) R.string.pay_supplier else R.string.receive_payment), Modifier.weight(1f)) { open("receive/${side.name}/$id") }
-                            SecondButton(stringResource(R.string.statement), Modifier.weight(1f)) { open("statement/$id") }
+                            SecondButton(stringResource(R.string.statement), Modifier.weight(1f)) { open("statement/${if (buying) "supplier-statement" else "statement"}/$id") }
                         }
                         ErrorBox(action.error)
                         if (!buying && p.advancePaise > 0) TextButton({ refunding = true }) { Text(stringResource(R.string.refund_advance)) }

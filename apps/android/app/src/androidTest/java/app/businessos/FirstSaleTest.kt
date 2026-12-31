@@ -71,7 +71,7 @@ class FirstSaleTest {
         ui.onNodeWithText(text(R.string.paid)).assertIsDisplayed()
 
         runBlocking {
-            val bill = state.read { bill(bills(BillFilter(Group.BILLS, null, "", false), null, 10u).single().id, false) }
+            val bill = state.read { bill(bills(BillFilter(Group.BILLS, null, "", false), null, 10u).single().id, "en") }
             assertEquals(10_500L, bill.row.payablePaise)
             assertEquals(0L, bill.row.due)
             assertEquals(9_000L, state.read { products("triphala", null, 10u) }.single().stockE3)
@@ -84,7 +84,7 @@ class FirstSaleTest {
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         tap(text(R.string.tab_bills))
         tap(text(R.string.list_offers))
-        val quotation = uniffi.bos_core.label("quotation", false)
+        val quotation = uniffi.bos_core.label("quotation", "en")
         ui.waitUntil(60_000) { ui.onAllNodesWithContentDescription(quotation).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription(quotation).performClick()
         waitFor(text(R.string.add_items))

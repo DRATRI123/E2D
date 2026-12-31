@@ -69,7 +69,7 @@ pub(super) const DEFS: &[Def] = &[
             ("item", Text, false),
             ("hsn", Text, false),
             ("quantity", Qty, false),
-            ("free", Qty, false),
+            ("free-quantity", Qty, false),
             ("unit", Text, false),
             ("rate", Money, false),
             ("tax-rate", Rate, false),

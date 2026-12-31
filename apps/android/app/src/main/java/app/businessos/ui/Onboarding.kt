@@ -4,7 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
@@ -38,11 +39,17 @@ private fun registrations(name: (Int) -> String) = listOf(
 ).map { (code, id) -> Choice(code, name(id), name(id)) }
 
 /** Each language is written in its own letters, so it can be found by anyone. */
+val LANGUAGES = listOf(
+    "en" to "English", "hi" to "हिन्दी", "gu" to "ગુજરાતી", "mr" to "मराठी", "pa" to "ਪੰਜਾਬੀ", "bn" to "বাংলা", "ta" to "தமிழ்", "te" to "తెలుగు",
+    "kn" to "ಕನ್ನಡ", "ml" to "മലയാളം",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LanguageChips() {
     val now = language()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((code, name) in listOf("en" to "English", "hi" to "हिन्दी")) FilterChip(
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((code, name) in LANGUAGES) FilterChip(
             selected = code == now,
             onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code)) },
             label = { Text(name) },

@@ -16,6 +16,7 @@ item = Item
 hsn = HSN
 quantity = Qty
 free = free
+free-quantity = Free qty
 rate = Rate
 discount = Discount
 tax-rate = GST %

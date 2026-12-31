@@ -36,6 +36,9 @@ val UNITS = listOf(
     Choice("OTH", "Other (OTH)", "अन्य (OTH)"),
 )
 
+/** The list, and the word of an imported product if it is not in the list. */
+fun unitChoices(own: String) = if (own.isEmpty() || UNITS.any { it.code == own }) UNITS else listOf(Choice(own, own, own)) + UNITS
+
 @Composable
 fun ProductsScreen(open: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }

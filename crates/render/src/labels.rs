@@ -1,4 +1,6 @@
 //! Words printed on bills, from `locales/render/*.ftl` (plain `key = value` Fluent lines).
+use crate::numbers;
+use bos_domain::{Paise, words};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -53,7 +55,17 @@ macro_rules! tongues {
         }
     };
 }
-tongues!(Hindi "hi");
+tongues!(
+    Hindi "hi",
+    Marathi "mr",
+    Gujarati "gu",
+    Punjabi "pa",
+    Bengali "bn",
+    Tamil "ta",
+    Telugu "te",
+    Kannada "kn",
+    Malayalam "ml"
+);
 
 impl Language {
     pub const HINDI: Self = Self::Local(Tongue::Hindi);
@@ -83,12 +95,12 @@ impl Language {
         }
     }
 
-    /// Amount in words: Hindi, English or both. We have no checked number words in the other languages.
-    pub fn amount_words(self) -> (bool, bool) {
+    /// The amount in words, one line for each language of the paper.
+    pub fn amount_words(self, p: Paise) -> Vec<String> {
         match self {
-            Self::Local(Tongue::Hindi) => (true, false),
-            Self::Beside(Tongue::Hindi) => (true, true),
-            _ => (false, true),
+            Self::English => vec![words::english(p)],
+            Self::Local(t) => vec![numbers::amount(t, p)],
+            Self::Beside(t) => vec![numbers::amount(t, p), words::english(p)],
         }
     }
 }
@@ -108,8 +120,12 @@ mod tests {
                 "{t:?}"
             );
             assert_eq!(Language::parse(t.code()), Language::Local(*t));
+            for (key, word) in words {
+                assert_eq!(&crate::text::drawable(word), word, "{t:?} {key}");
+            }
         }
         assert_eq!(Language::BOTH.text("total"), "कुल / Total");
+        assert_eq!(Language::parse("gu+en").text("total"), "કુલ / Total");
         assert_eq!(Language::parse("hi+en"), Language::BOTH);
     }
 }

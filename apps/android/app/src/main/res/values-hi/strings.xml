@@ -156,9 +156,6 @@
     <string name="ask_accountant">अपने अकाउंटेंट से पक्का कर लें।</string>
     <string name="app_language">ऐप की भाषा</string>
     <string name="bill_language">बिल की भाषा</string>
-    <string name="english">अंग्रेज़ी</string>
-    <string name="hindi">हिन्दी</string>
-    <string name="both">दोनों</string>
     <string name="colours">रंग</string>
     <string name="like_phone">फ़ोन जैसा</string>
     <string name="light">हल्का</string>
@@ -191,7 +188,7 @@
     <string name="about">ऐप के बारे में</string>
     <string name="version">वर्शन %1$s (टेस्ट)</string>
     <string name="about_text">इंटरनेट के बिना चलता है। आपका डेटा इसी फ़ोन में सुरक्षित (एन्क्रिप्टेड) रहता है और कहीं नहीं भेजा जाता।</string>
-    <string name="hindi_review">हिन्दी शब्दों की जाँच किसी हिन्दी जानकार से होनी बाकी है।</string>
+    <string name="hindi_review">भारतीय भाषाओं के शब्द अभी उन भाषाओं के जानकारों से जँचवाने हैं।</string>
     <string name="licences">ओपन-सोर्स लाइसेंस</string>
     <string name="err_cannot_open">डेटा नहीं खुला। ऐप अनइंस्टॉल न करें, उससे डेटा मिट जाएगा। फ़ोन रीस्टार्ट करके फिर कोशिश करें।</string>
     <string name="err_newer_data">यह डेटा ऐप के नए वर्शन का है। कृपया ऐप अपडेट करें।</string>
@@ -327,7 +324,7 @@
     <string name="err_wrong_backup_password">पासवर्ड या रिकवरी कुंजी गलत है।</string>
     <string name="expense">खर्च</string>
     <string name="expense_head">खर्च का प्रकार</string>
-    <string name="expense_help">बेचने का सामान यहाँ न लिखें। सामान की खरीद अगले संस्करण में आएगी।</string>
+    <string name="expense_help">बेचने का सामान यहाँ न लिखें। उसके लिए “खरीद” इस्तेमाल करें।</string>
     <string name="expenses">खर्च</string>
     <string name="export">निकालें</string>
     <string name="export_all">पूरा डेटा Excel में निकालें</string>
@@ -460,7 +457,7 @@
     <string name="repeat_bill_help">आज के दाम पर वही सामान, नया दस्तावेज़</string>
     <string name="reports">रिपोर्ट</string>
     <string name="reports_help">हर रिपोर्ट PDF, Excel या CSV में सेव हो सकती है। एक ग्राहक का खाता विवरण उसके पेज पर है। GST के आँकड़ों की पुष्टि अपने अकाउंटेंट से करें।</string>
-    <string name="rest_is_advance">जो रकम बिलों में नहीं लगती वह ग्राहक के अग्रिम में रहती है।</string>
+    <string name="rest_is_advance">जो रकम बिलों में नहीं लगती वह अग्रिम में रहती है।</string>
     <string name="restore">वापस लाएँ</string>
     <string name="restore_from_file">बैकअप फ़ाइल से वापस लाएँ</string>
     <string name="restore_help">इस या नए फ़ोन पर अपना डेटा वापस लाएँ।</string>
@@ -1089,4 +1086,7 @@
     <string name="all">सभी</string>
     <string name="pin_code">पिन कोड</string>
     <string name="address">पता</string>
+    <string name="english_beside">साथ में अंग्रेज़ी भी</string>
+    <string name="english_beside_help">हर शब्द दोनों भाषाओं में छपता है।</string>
+    <string name="words_review">इस भाषा के जानकार ने ये शब्द अभी नहीं जाँचे हैं। काम में लेने से पहले एक बिल देख लें।</string>
 </resources>

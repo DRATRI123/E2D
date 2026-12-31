@@ -48,7 +48,7 @@ pub(super) const DEFS: &[Def] = &[
         columns: &[
             ("item", Text, false),
             ("quantity", Qty, false),
-            ("free", Qty, false),
+            ("free-quantity", Qty, false),
             ("unit", Text, false),
             ("taxable", Money, true),
         ],

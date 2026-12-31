@@ -16,6 +16,7 @@ item = सामान
 hsn = एचएसएन
 quantity = मात्रा
 free = मुफ़्त
+free-quantity = मुफ़्त मात्रा
 rate = दर
 discount = छूट
 tax-rate = जीएसटी %

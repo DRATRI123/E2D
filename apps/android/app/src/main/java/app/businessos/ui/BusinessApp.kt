@@ -132,8 +132,7 @@ private fun NavHostController.tab(route: String) = navigate(route) {
 }
 
 @Composable
-private fun Main() {
-    val nav = rememberNavController()
+internal fun Main(nav: NavHostController = rememberNavController()) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -210,7 +209,7 @@ private fun Routes(nav: NavHostController, pad: PaddingValues, onList: (DocType)
         composable("expense") { ExpenseForm(back) }
         composable("reports") { ReportsScreen(back, nav::navigate) }
         composable("report/{key}/{period}") { ReportScreen(it.arg("key"), it.arg("period"), null, back, nav::navigate) }
-        composable("statement/{id}") { ReportScreen("statement", "year", it.arg("id"), back, nav::navigate) }
+        composable("statement/{key}/{id}") { ReportScreen(it.arg("key"), "year", it.arg("id"), back, nav::navigate) }
         composable("downloads") { DownloadsScreen(back) }
         composable("import") { ImportScreen(back, nav::navigate) }
         composable("backup") { BackupScreen(back, nav::navigate) }

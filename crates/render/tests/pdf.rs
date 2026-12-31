@@ -259,44 +259,6 @@ fn receipts_and_reports() {
     (r.refund, r.cancelled) = (true, true);
     receipt_pdf(&r, Language::HINDI, Paper::Mm58).unwrap();
 
-    let column = |key, kind| Column { key, kind };
-    let report = |rows: usize| Report {
-        key: "sales-register",
-        heading: vec![],
-        period: Some(("2026-12-01".parse().unwrap(), "2026-12-30".parse().unwrap())),
-        columns: vec![
-            column("date", Kind::Date),
-            column("number", Kind::Text),
-            column("document", Kind::Label),
-            column("customer", Kind::Text),
-            column("gstin", Kind::Text),
-            column("taxable", Kind::Money),
-            column("cgst", Kind::Money),
-            column("sgst", Kind::Money),
-            column("igst", Kind::Money),
-            column("total", Kind::Money),
-        ],
-        rows: (0..rows)
-            .map(|i| Row {
-                cells: vec![
-                    Cell::Date("2026-12-30".parse().unwrap()),
-                    Cell::Text(format!("A1/26-27/{i:05}")),
-                    Cell::Label("tax-invoice".into()),
-                    Cell::Text("क्षत्रिय मेडिकल एंड जनरल स्टोर, Ahmedabad (West)".into()),
-                    Cell::Text("24AAPFU0939F1ZV".into()),
-                    Cell::Money(12_345_678_900),
-                    Cell::Money(308_641_972),
-                    Cell::Money(308_641_972),
-                    Cell::Money(0),
-                    Cell::Money(12_962_962_844),
-                ],
-                id: None,
-            })
-            .collect(),
-        totals: vec![],
-        previous: vec![],
-        link: "",
-    };
     let seller = sample(1).seller;
     keep(
         "report",
@@ -349,10 +311,67 @@ fn labels_with_barcodes() {
     ];
     use bos_render::{LabelPaper::*, stickers_pdf};
     for paper in [Sheet65, Sheet40, Sheet24, Roll50, Roll38] {
-        for lang in [Language::English, Language::HINDI] {
+        for lang in [Language::English, Language::HINDI, Language::parse("ta")] {
             let pdf = stickers_pdf(&all, lang, paper, 3).unwrap();
             assert!(pdf.starts_with(b"%PDF"));
             keep(&format!("labels-{paper:?}-{lang:?}"), &pdf);
         }
+    }
+}
+
+#[test]
+fn every_language_prints_on_every_paper() {
+    let seller = sample(1).seller;
+    for t in bos_render::Tongue::ALL {
+        for code in [t.code().to_string(), format!("{}+en", t.code())] {
+            let lang = Language::parse(&code);
+            for (paper, size) in PAPERS {
+                let pdf = bill_pdf(&sample(4), lang, &options(paper), &Pictures::default(), 1);
+                keep(&format!("lang-{size}-{code}"), &pdf.unwrap());
+            }
+            let pdf = report_pdf(&report(20), &seller, "30-12-2026 12:00", lang).unwrap();
+            keep(&format!("lang-report-{code}"), &pdf);
+        }
+    }
+}
+
+fn report(rows: usize) -> Report {
+    let column = |key, kind| Column { key, kind };
+    Report {
+        key: "sales-register",
+        heading: vec![],
+        period: Some(("2026-12-01".parse().unwrap(), "2026-12-30".parse().unwrap())),
+        columns: vec![
+            column("date", Kind::Date),
+            column("number", Kind::Text),
+            column("document", Kind::Label),
+            column("customer", Kind::Text),
+            column("gstin", Kind::Text),
+            column("taxable", Kind::Money),
+            column("cgst", Kind::Money),
+            column("sgst", Kind::Money),
+            column("igst", Kind::Money),
+            column("total", Kind::Money),
+        ],
+        rows: (0..rows)
+            .map(|i| Row {
+                cells: vec![
+                    Cell::Date("2026-12-30".parse().unwrap()),
+                    Cell::Text(format!("A1/26-27/{i:05}")),
+                    Cell::Label("tax-invoice".into()),
+                    Cell::Text("क्षत्रिय मेडिकल एंड जनरल स्टोर, Ahmedabad (West)".into()),
+                    Cell::Text("24AAPFU0939F1ZV".into()),
+                    Cell::Money(12_345_678_900),
+                    Cell::Money(308_641_972),
+                    Cell::Money(308_641_972),
+                    Cell::Money(0),
+                    Cell::Money(12_962_962_844),
+                ],
+                id: None,
+            })
+            .collect(),
+        totals: vec![],
+        previous: vec![],
+        link: "",
     }
 }

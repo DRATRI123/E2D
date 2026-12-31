@@ -83,29 +83,41 @@ fn xml_keys(text: &str) -> BTreeSet<String> {
     keys
 }
 
+/// App languages of this release. English is the base.
+const LANGUAGES: [&str; 9] = ["hi", "gu", "mr", "pa", "bn", "ta", "te", "kn", "ml"];
+
 /// A missing or extra text in any language stops the build.
 pub fn translations() -> Result {
     let render = root().join("locales/render");
     let res = root().join("apps/android/app/src/main/res");
-    let sets = [
-        (
-            "bill words",
-            ftl_keys(&read(&render.join("en.ftl"))?),
-            ftl_keys(&read(&render.join("hi.ftl"))?),
-        ),
-        (
-            "app texts",
-            xml_keys(&read(&res.join("values/strings.xml"))?),
-            xml_keys(&read(&res.join("values-hi/strings.xml"))?),
-        ),
-    ];
-    for (what, en, hi) in sets {
-        let wrong: Vec<_> = en.symmetric_difference(&hi).collect();
-        if !wrong.is_empty() {
-            return Err(format!("English and Hindi {what} differ: {wrong:?}"));
+    let bills = ftl_keys(&read(&render.join("en.ftl"))?);
+    let app = xml_keys(&read(&res.join("values/strings.xml"))?);
+    for lang in LANGUAGES {
+        let sets = [
+            (
+                "bill words",
+                &bills,
+                ftl_keys(&read(&render.join(format!("{lang}.ftl")))?),
+            ),
+            (
+                "app texts",
+                &app,
+                xml_keys(&read(&res.join(format!("values-{lang}/strings.xml")))?),
+            ),
+        ];
+        for (what, en, own) in sets {
+            let wrong: Vec<_> = en.symmetric_difference(&own).collect();
+            if !wrong.is_empty() {
+                return Err(format!("English and {lang} {what} differ: {wrong:?}"));
+            }
         }
-        println!("{} {what} in English and Hindi", en.len());
     }
+    println!(
+        "{} bill words and {} app texts in English and {}",
+        bills.len(),
+        app.len(),
+        LANGUAGES.join(", ")
+    );
     Ok(())
 }
 

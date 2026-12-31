@@ -61,7 +61,9 @@ fun BankMatchScreen(onBack: () -> Unit) {
     var result by remember { mutableStateOf<StatementResult?>(null) }
     var line by remember { mutableStateOf<StatementLine?>(null) }
     var ways by remember { mutableStateOf(false) }
-    val lines by rememberLoad(account, open) { if (account.isEmpty()) null else read { bankState(account) to statementLines(account, open, 300u) } }
+    val lines by rememberLoad(account, open) { if (account.isEmpty()) null else read {
+        Triple(bankState(account), statementLines(account, open, 300u), if (open) openEntries(account, 200u) else emptyList())
+    } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) action.run {
             val t = withContext(Dispatchers.IO) { ImportTable.read(readPicked(context, uri, MAX_BANK_FILE)) }
@@ -88,7 +90,8 @@ fun BankMatchScreen(onBack: () -> Unit) {
                 }
             }
             val rows = (lines as? Load.Ready)?.value?.second.orEmpty()
-            if (rows.isEmpty()) item { Loaded(lines) { Muted(stringResource(R.string.no_bank_lines), Modifier.padding(16.dp)) } }
+            val waiting = (lines as? Load.Ready)?.value?.third.orEmpty()
+            if (rows.isEmpty() && waiting.isEmpty()) item { Loaded(lines) { Muted(stringResource(R.string.no_bank_lines), Modifier.padding(16.dp)) } }
             items(rows, key = { it.id }) { l ->
                 ListRow(l.details.ifEmpty { "—" }, day(l.date), { line = l }) {
                     Text(rupees(l.amountPaise))
@@ -97,6 +100,16 @@ fun BankMatchScreen(onBack: () -> Unit) {
                         l.suggestion != null -> StatusChip(stringResource(R.string.found_one), Tone.Warn)
                         else -> StatusChip(stringResource(R.string.status_open), Tone.Plain)
                     }
+                }
+            }
+            if (waiting.isNotEmpty()) item { Column(Modifier.padding(horizontal = 16.dp)) { Section(stringResource(R.string.open_book_entries, waiting.size.toLong())) } }
+            items(waiting, key = { "book-" + it.id }) { e ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(e.partyName.ifEmpty { e.number.ifEmpty { "—" } })
+                        Muted(listOf(day(e.date), e.number, e.reference).filter { it.isNotEmpty() }.joinToString(" · "))
+                    }
+                    Text(rupees(e.amountPaise))
                 }
             }
         }

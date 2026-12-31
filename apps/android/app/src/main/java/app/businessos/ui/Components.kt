@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -337,7 +338,7 @@ fun ErrorBox(error: Throwable?, modifier: Modifier = Modifier) {
     if (error == null) return
     val text = errorText(LocalContext.current, error)
     Surface(
-        modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+        modifier.fillMaxWidth().testTag("error").semantics { liveRegion = LiveRegionMode.Assertive },
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
@@ -351,7 +352,7 @@ fun ErrorBox(error: Throwable?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Waiting() = Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { CircularProgressIndicator() }
+fun Waiting() = Box(Modifier.testTag("waiting").fillMaxWidth().padding(48.dp), Alignment.Center) { CircularProgressIndicator() }
 
 @Composable
 fun EmptyBox(@DrawableRes icon: Int, title: String, text: String, action: Pair<String, () -> Unit>? = null) {

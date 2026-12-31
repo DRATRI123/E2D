@@ -3,6 +3,7 @@
 mod barcode;
 mod canvas;
 mod labels;
+mod numbers;
 mod page;
 mod parts;
 mod receipt;
@@ -18,7 +19,6 @@ pub use table::report_pdf;
 
 use bos_documents::{DocType, Paper, PrintBill, PrintOptions, PrintReceipt};
 use bos_domain::format::money;
-use bos_domain::words;
 use canvas::{BLACK, Canvas, Style, finish};
 use receipt::Receipt;
 
@@ -137,11 +137,8 @@ pub fn receipt_pdf(r: &PrintReceipt, lang: Language, paper: Paper) -> Result<Vec
         &t("amount"),
         &format!("₹{}", money(r.amount)),
     );
-    if lang.amount_words().0 {
-        out.text(text, &words::hindi(r.amount));
-    }
-    if lang.amount_words().1 {
-        out.text(text, &words::english(r.amount));
+    for words in lang.amount_words(r.amount) {
+        out.text(text, &words);
     }
     out.text(
         text,

@@ -140,7 +140,7 @@ private fun ProductFields(title: String, data: ProductData, onBack: () -> Unit, 
         MoneyField(price, { price = it }, stringResource(R.string.selling_price))
         SwitchRow(stringResource(R.string.price_includes_gst), includes) { includes = it }
         PickField(stringResource(R.string.gst_rate), data.taxes, tax, stringResource(R.string.gst_rate_help)) { tax = it }
-        PickField(stringResource(R.string.unit), UNITS, unit) { unit = it }
+        PickField(stringResource(R.string.unit), unitChoices(unit), unit) { unit = it }
         MoneyField(mrp, { mrp = it }, stringResource(R.string.mrp_optional))
         if (mrp.isNotEmpty() && units.isNotEmpty()) Field(
             pack, { pack = it }, stringResource(R.string.mrp_is_for), type = KeyboardType.Decimal, suffix = unit, help = stringResource(R.string.mrp_is_for_help),
@@ -222,7 +222,7 @@ private fun ProductFields(title: String, data: ProductData, onBack: () -> Unit, 
 @Composable
 private fun UnitFields(u: UnitText, own: String, onChange: (UnitText?) -> Unit) = Panel {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PickField(stringResource(R.string.unit), UNITS, u.unit) { onChange(u.copy(unit = it)) }
+        PickField(stringResource(R.string.unit), unitChoices(u.unit), u.unit) { onChange(u.copy(unit = it)) }
         Field(u.holds, { onChange(u.copy(holds = it)) }, stringResource(R.string.unit_holds, u.unit), type = KeyboardType.Decimal, suffix = own)
         MoneyField(u.price, { onChange(u.copy(price = it)) }, stringResource(R.string.unit_price_optional))
         Field(u.barcode, { onChange(u.copy(barcode = it)) }, stringResource(R.string.barcode_optional), caps = KeyboardCapitalization.None)
