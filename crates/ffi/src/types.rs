@@ -1,6 +1,11 @@
 //! Plain records that cross the bridge. Money is in paise, prices ×10,000, quantities ×1,000.
-use bos_domain::{Discount as CoreDiscount, RateBp};
+use bos_documents::PrintBill;
+use bos_domain::{Date, Tax};
+use bos_render::Language;
+use bos_reports::{Cell, Report as CoreReport};
 use bos_storage_sqlite as s;
+
+pub use crate::remote::*;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -20,48 +25,6 @@ impl From<s::Error> for CoreError {
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;
-
-#[derive(Clone, uniffi::Record)]
-pub struct Business {
-    pub name: String,
-    pub name_alt: String,
-    pub business_type: String,
-    pub address: String,
-    pub phone: String,
-    pub registration: String,
-    pub gstin: String,
-    pub state_code: Option<String>,
-}
-
-impl From<Business> for s::BusinessInput {
-    fn from(b: Business) -> Self {
-        Self {
-            name: b.name,
-            name_alt: b.name_alt,
-            business_type: b.business_type,
-            address: b.address,
-            phone: b.phone,
-            registration: b.registration,
-            gstin: b.gstin,
-            state_code: b.state_code,
-        }
-    }
-}
-
-impl From<s::Business> for Business {
-    fn from(b: s::Business) -> Self {
-        Self {
-            name: b.name,
-            name_alt: b.name_alt,
-            business_type: b.business_type,
-            address: b.address,
-            phone: b.phone,
-            registration: b.registration,
-            gstin: b.gstin,
-            state_code: b.state_code,
-        }
-    }
-}
 
 /// A choice with its name in both app languages.
 #[derive(uniffi::Record)]
@@ -89,6 +52,8 @@ pub struct Product {
     /// Stock on hand. When a product is created this is its opening stock.
     pub stock_e3: i64,
     pub stock_value_paise: i64,
+    /// Read only: promised in open sales orders.
+    pub reserved_e3: i64,
 }
 
 impl From<Product> for s::ProductInput {
@@ -130,6 +95,7 @@ impl From<s::ProductRow> for Product {
             low_stock_e3: p.low_stock_e3,
             stock_e3: p.stock_e3,
             stock_value_paise: p.stock_value_paise,
+            reserved_e3: p.reserved_e3,
         }
     }
 }
@@ -143,8 +109,12 @@ pub struct Party {
     pub gstin: String,
     pub state_code: Option<String>,
     pub address: String,
+    /// normal, sez or export
+    pub gst_treatment: String,
+    pub credit_days: Option<i64>,
     /// Read only: worked out from the ledger.
     pub due_paise: i64,
+    pub advance_paise: i64,
 }
 
 impl From<Party> for s::PartyInput {
@@ -157,6 +127,8 @@ impl From<Party> for s::PartyInput {
             gstin: p.gstin,
             state_code: p.state_code,
             address: p.address,
+            gst_treatment: p.gst_treatment,
+            credit_days: p.credit_days,
         }
     }
 }
@@ -172,89 +144,10 @@ impl From<s::PartyRow> for Party {
             gstin: p.gstin,
             state_code: p.state_code,
             address: p.address,
+            gst_treatment: p.gst_treatment,
+            credit_days: p.credit_days,
             due_paise: r.due_paise,
-        }
-    }
-}
-
-#[derive(Clone, uniffi::Enum)]
-pub enum Discount {
-    None,
-    Amount { paise: i64 },
-    Percent { bp: i64 },
-}
-
-impl From<Discount> for CoreDiscount {
-    fn from(d: Discount) -> Self {
-        match d {
-            Discount::None => Self::None,
-            Discount::Amount { paise } => Self::Amount(paise),
-            Discount::Percent { bp } => Self::Percent(RateBp(bp)),
-        }
-    }
-}
-
-#[derive(Clone, uniffi::Record)]
-pub struct BillLine {
-    pub product_id: String,
-    pub qty_e3: i64,
-    pub free_qty_e3: i64,
-    pub unit_price_e4: i64,
-    pub price_includes_tax: bool,
-    pub discount: Discount,
-}
-
-#[derive(Clone, uniffi::Record)]
-pub struct Payment {
-    pub id: String,
-    pub method: String,
-    pub amount_paise: i64,
-    pub reference: String,
-}
-
-impl From<Payment> for s::PaymentInput {
-    fn from(p: Payment) -> Self {
-        Self {
-            id: p.id,
-            method: p.method,
-            amount_paise: p.amount_paise,
-            reference: p.reference,
-        }
-    }
-}
-
-#[derive(Clone, uniffi::Record)]
-pub struct Bill {
-    pub id: String,
-    pub party_id: Option<String>,
-    pub lines: Vec<BillLine>,
-    pub discount: Discount,
-    pub notes: String,
-    pub oversell_reason: Option<String>,
-    pub payment: Option<Payment>,
-}
-
-impl From<Bill> for s::BillInput {
-    fn from(b: Bill) -> Self {
-        Self {
-            id: b.id,
-            party_id: b.party_id,
-            lines: b
-                .lines
-                .into_iter()
-                .map(|l| s::BillLineInput {
-                    product_id: l.product_id,
-                    qty_e3: l.qty_e3,
-                    free_qty_e3: l.free_qty_e3,
-                    unit_price_e4: l.unit_price_e4,
-                    price_includes_tax: l.price_includes_tax,
-                    discount: l.discount.into(),
-                })
-                .collect(),
-            discount: b.discount.into(),
-            notes: b.notes,
-            oversell_reason: b.oversell_reason,
-            payment: b.payment.map(Into::into),
+            advance_paise: r.advance_paise,
         }
     }
 }
@@ -270,65 +163,43 @@ pub struct Totals {
     pub payable: i64,
 }
 
-#[derive(uniffi::Record)]
-pub struct BillPreview {
-    /// Amount with tax, one per line.
-    pub line_totals: Vec<i64>,
-    pub totals: Totals,
-    /// same_state, other_state, at_shop, not_registered, composition_scheme, all_items_exempt
-    pub reason: String,
-    pub short: Vec<String>,
-}
-
-#[derive(uniffi::Enum)]
-pub enum BillStatus {
-    Unpaid,
-    PartlyPaid,
-    Paid,
-    Cancelled,
-}
-
-#[derive(uniffi::Record)]
-pub struct BillRow {
-    pub id: String,
-    pub number: String,
-    /// dd-mm-yyyy
-    pub date: String,
-    pub buyer_name: String,
-    pub payable: i64,
-    pub due: i64,
-    pub status: BillStatus,
-}
-
-impl From<s::BillRow> for BillRow {
-    fn from(r: s::BillRow) -> Self {
-        use bos_documents::PaymentStatus as P;
-        let cancelled = r.status == P::Cancelled;
+impl Totals {
+    pub(crate) fn new(tax: Tax, discount: i64, round_off: i64, payable: i64) -> Self {
         Self {
-            id: r.id,
-            number: r.number,
-            date: r.date.indian(),
-            buyer_name: r.buyer_name,
-            payable: r.payable_paise,
-            due: if cancelled {
-                0
-            } else {
-                r.payable_paise - r.paid_paise
-            },
-            status: match r.status {
-                P::Unpaid => BillStatus::Unpaid,
-                P::PartlyPaid => BillStatus::PartlyPaid,
-                P::Paid => BillStatus::Paid,
-                P::Cancelled => BillStatus::Cancelled,
-            },
+            discount,
+            taxable: tax.taxable,
+            cgst: tax.cgst,
+            sgst: tax.sgst,
+            igst: tax.igst,
+            round_off,
+            payable,
         }
     }
+}
+
+#[derive(uniffi::Record)]
+pub struct BillPreview {
+    /// Amount with tax, one per line, then one per charge.
+    pub line_totals: Vec<i64>,
+    pub totals: Totals,
+    /// same_state, other_state, at_shop, not_registered, composition_scheme, all_items_exempt, ...
+    pub reason: String,
+    pub short: Vec<String>,
+    pub below_cost: Vec<String>,
+}
+
+#[derive(uniffi::Record)]
+pub struct NotePreview {
+    pub totals: Totals,
+    /// Part that lowers the dues of the bill. The rest is refunded or stays as credit.
+    pub against_bill: i64,
 }
 
 #[derive(uniffi::Record)]
 pub struct BillItem {
     pub name: String,
     pub qty_e3: i64,
+    pub free_qty_e3: i64,
     pub unit: String,
     pub unit_price_e4: i64,
     pub rate_bp: i64,
@@ -336,71 +207,115 @@ pub struct BillItem {
 }
 
 #[derive(uniffi::Record)]
-pub struct PaymentRow {
-    pub date: String,
-    pub method: String,
-    pub amount: i64,
-    pub reference: String,
-}
-
-#[derive(uniffi::Record)]
 pub struct BillDetail {
     pub row: BillRow,
-    pub bill_of_supply: bool,
+    pub party_id: Option<String>,
     pub buyer_phone: String,
     pub items: Vec<BillItem>,
+    pub charges: Vec<BillItem>,
     pub totals: Totals,
+    pub place_of_supply: String,
+    pub against: String,
+    pub notes: String,
     pub payments: Vec<PaymentRow>,
+    pub linked: Vec<LinkedRow>,
     pub cancel_reason: String,
+    pub profit: Option<i64>,
+    /// Kinds this document can be turned into now.
+    pub next: Vec<DocType>,
+    /// Short text for a message.
+    pub share_text: String,
+    /// Payment request with the amount due, when a UPI id was set.
+    pub upi_link: Option<String>,
 }
 
-impl From<s::BillDetail> for BillDetail {
-    fn from(d: s::BillDetail) -> Self {
-        let p = d.print;
+impl BillDetail {
+    pub(crate) fn new(d: s::BillDetail, lang: Language) -> Self {
+        let share_text = bos_render::share_text(&d.print, lang);
+        let upi_link = bos_render::upi_link(&d.print);
+        let p: PrintBill = d.print;
+        let tax = Tax {
+            taxable: p.taxable,
+            cgst: p.cgst,
+            sgst: p.sgst,
+            igst: p.igst,
+        };
+        let item = |l: bos_documents::PrintLine| BillItem {
+            name: l.name,
+            qty_e3: l.qty.0,
+            free_qty_e3: l.free_qty.0,
+            unit: l.unit,
+            unit_price_e4: l.unit_price,
+            rate_bp: l.rate_bp,
+            total: l.total,
+        };
+        let charge = |c: bos_documents::PrintCharge| BillItem {
+            name: c.name,
+            qty_e3: 0,
+            free_qty_e3: 0,
+            unit: String::new(),
+            unit_price_e4: 0,
+            rate_bp: c.rate_bp,
+            total: c.total,
+        };
         Self {
-            row: d.row.into(),
-            bill_of_supply: p.doc_type == bos_documents::DocType::BillOfSupply,
+            row: d.row,
+            party_id: d.party_id,
             buyer_phone: p.buyer.phone,
-            items: p
-                .lines
-                .into_iter()
-                .map(|l| BillItem {
-                    name: l.name,
-                    qty_e3: l.qty.0 + l.free_qty.0,
-                    unit: l.unit,
-                    unit_price_e4: l.unit_price,
-                    rate_bp: l.rate_bp,
-                    total: l.total,
-                })
-                .collect(),
-            totals: Totals {
-                discount: p.discount_total,
-                taxable: p.taxable,
-                cgst: p.cgst,
-                sgst: p.sgst,
-                igst: p.igst,
-                round_off: p.round_off,
-                payable: p.payable,
-            },
-            payments: d
-                .payments
-                .into_iter()
-                .map(|p| PaymentRow {
-                    date: p.date.indian(),
-                    method: p.method,
-                    amount: p.amount_paise,
-                    reference: p.reference,
-                })
-                .collect(),
+            items: p.lines.into_iter().map(item).collect(),
+            charges: p.charges.into_iter().map(charge).collect(),
+            totals: Totals::new(tax, p.discount_total, p.round_off, p.payable),
+            place_of_supply: p.place_of_supply,
+            against: p.against.map_or(String::new(), |a| a.0),
+            notes: p.notes,
+            payments: d.payments,
+            linked: d.linked,
             cancel_reason: d.cancel_reason,
+            profit: d.profit_paise,
+            next: d.next,
+            share_text,
+            upi_link,
+        }
+    }
+}
+
+/// Part of a payment for one bill.
+#[derive(uniffi::Record)]
+pub struct BillShare {
+    pub bill_id: String,
+    pub amount_paise: i64,
+}
+
+/// Money from a customer that is not tied to one bill.
+#[derive(uniffi::Record)]
+pub struct Receipt {
+    pub payment: PaymentInput,
+    pub party_id: String,
+    pub notes: String,
+    /// Bills chosen by hand. The rest is an advance.
+    pub bills: Vec<BillShare>,
+    pub oldest_first: bool,
+}
+
+impl From<Receipt> for s::ReceiptInput {
+    fn from(r: Receipt) -> Self {
+        Self {
+            payment: r.payment,
+            party_id: r.party_id,
+            notes: r.notes,
+            bills: r
+                .bills
+                .into_iter()
+                .map(|b| (b.bill_id, b.amount_paise))
+                .collect(),
+            oldest_first: r.oldest_first,
         }
     }
 }
 
 #[derive(uniffi::Record)]
 pub struct DaySales {
-    /// dd-mm-yyyy
-    pub date: String,
+    pub date: Date,
     pub amount: i64,
 }
 
@@ -409,14 +324,151 @@ pub struct Home {
     pub sales_today: i64,
     pub bills_today: i64,
     pub received_today: i64,
+    pub expenses_today: i64,
     pub receivable: i64,
+    pub advances: i64,
     pub low_stock: i64,
     pub products: i64,
+    pub parties: i64,
+    pub drafts: i64,
     pub week: Vec<DaySales>,
+}
+
+impl From<s::Home> for Home {
+    fn from(h: s::Home) -> Self {
+        Self {
+            sales_today: h.sales_today,
+            bills_today: h.bills_today,
+            received_today: h.received_today,
+            expenses_today: h.expenses_today,
+            receivable: h.receivable,
+            advances: h.advances,
+            low_stock: h.low_stock,
+            products: h.products,
+            parties: h.parties,
+            drafts: h.drafts,
+            week: h
+                .week
+                .into_iter()
+                .map(|(date, amount)| DaySales { date, amount })
+                .collect(),
+        }
+    }
 }
 
 #[derive(uniffi::Record)]
 pub struct DataProblem {
     pub check: String,
     pub record: String,
+}
+
+/// Which report, for which days. `party_id` is for the statement of account.
+#[derive(Clone, uniffi::Record)]
+pub struct ReportQuery {
+    pub key: String,
+    pub party_id: Option<String>,
+    pub from: Date,
+    pub to: Date,
+    pub compare: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct ReportName {
+    pub key: String,
+    pub title: String,
+    /// False for reports about this moment, such as stock.
+    pub has_period: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct ReportColumn {
+    pub title: String,
+    pub number: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct ReportRow {
+    pub cells: Vec<String>,
+    pub id: Option<String>,
+}
+
+/// A report as text, ready to show.
+#[derive(uniffi::Record)]
+pub struct ReportView {
+    pub title: String,
+    pub heading: Vec<String>,
+    pub has_period: bool,
+    pub columns: Vec<ReportColumn>,
+    /// The first rows. Files hold all of them.
+    pub rows: Vec<ReportRow>,
+    pub row_count: u64,
+    pub totals: Vec<String>,
+    pub previous: Vec<String>,
+    /// bill, product, party, payment, expense or empty
+    pub link: String,
+}
+
+/// The screen shows this many rows.
+const SHOWN: usize = 500;
+
+impl ReportView {
+    pub(crate) fn new(r: CoreReport, lang: Language) -> Self {
+        let words = |k: &str| lang.text(k);
+        let show =
+            |cells: &[Cell]| -> Vec<String> { cells.iter().map(|c| c.show(&words)).collect() };
+        Self {
+            title: words(r.key),
+            has_period: r.period.is_some(),
+            columns: r
+                .columns
+                .iter()
+                .map(|c| ReportColumn {
+                    title: words(c.key),
+                    number: c.is_number(),
+                })
+                .collect(),
+            row_count: r.rows.len() as u64,
+            rows: r
+                .rows
+                .iter()
+                .take(SHOWN)
+                .map(|x| ReportRow {
+                    cells: show(&x.cells),
+                    id: x.id.clone(),
+                })
+                .collect(),
+            totals: show(&r.totals),
+            previous: show(&r.previous),
+            link: r.link.into(),
+            heading: r.heading,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct ImportField {
+    pub key: String,
+    pub title: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct ImportSettings {
+    /// Column number of each field, in the order of `import_fields`.
+    pub columns: Vec<Option<u32>>,
+    pub tax_category: String,
+    pub price_includes_tax: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct ImportError {
+    /// Row number as the spreadsheet shows it.
+    pub row: u32,
+    pub code: String,
+    pub detail: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct ImportOutcome {
+    pub added: u32,
+    pub errors: Vec<ImportError>,
 }

@@ -1,18 +1,21 @@
 //! The only surface that the Android app sees. It converts types and holds no business rules.
+mod files;
+mod remote;
 mod types;
 
 pub use types::*;
 
 use bos_compliance_in::STATES;
-use bos_domain::{Qty, format, parse_scaled};
-use bos_render::{Language, bill_pdf};
+use bos_domain::{Date, Qty, format, parse_scaled};
+use bos_render::Language;
 use bos_storage_sqlite::{Env, Error, Store};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 uniffi::setup_scaffolding!();
 
-struct SystemEnv;
+pub(crate) struct SystemEnv;
 
 impl Env for SystemEnv {
     fn now_ms(&self) -> i64 {
@@ -30,6 +33,8 @@ impl Env for SystemEnv {
 #[derive(uniffi::Object)]
 pub struct Core {
     store: Mutex<Store>,
+    path: PathBuf,
+    key: [u8; 32],
 }
 
 type Cursor = Option<Vec<String>>;
@@ -46,8 +51,13 @@ fn list<A, B: From<A>>(rows: Vec<A>) -> Vec<B> {
     rows.into_iter().map(Into::into).collect()
 }
 
+fn key(bytes: Vec<u8>) -> Result<[u8; 32]> {
+    let wrong = |_| CoreError::from(Error::CannotOpen);
+    bytes.try_into().map_err(wrong)
+}
+
 impl Core {
-    fn lock(&self) -> MutexGuard<'_, Store> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Store> {
         // A panic cannot leave the store half changed: open transactions roll back.
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -58,27 +68,55 @@ impl Core {
     /// Opens the encrypted database. The key is 32 bytes from the phone's keystore.
     #[uniffi::constructor]
     pub fn open(path: String, key: Vec<u8>) -> Result<Arc<Self>> {
-        let key: [u8; 32] = key
-            .try_into()
-            .map_err(|_| CoreError::from(Error::CannotOpen))?;
-        let store = Store::open(path.as_ref(), &key, Box::new(SystemEnv))?;
+        let (path, key) = (PathBuf::from(path), crate::key(key)?);
+        let store = Store::open(&path, &key, Box::new(SystemEnv))?;
         Ok(Arc::new(Self {
             store: Mutex::new(store),
+            path,
+            key,
         }))
     }
 
+    pub fn today(&self) -> Date {
+        self.lock().today()
+    }
     pub fn new_id(&self) -> String {
         self.lock().new_id()
     }
 
     pub fn business(&self) -> Result<Option<Business>> {
-        Ok(self.lock().business()?.map(Into::into))
+        Ok(self.lock().business()?)
     }
     pub fn setup_business(&self, business: Business) -> Result<()> {
-        Ok(self.lock().setup_business(&business.into())?)
+        Ok(self.lock().setup_business(&business)?)
     }
     pub fn update_business(&self, business: Business) -> Result<()> {
-        Ok(self.lock().update_business(&business.into())?)
+        Ok(self.lock().update_business(&business)?)
+    }
+
+    /// Places of business, each with its own GST registration.
+    pub fn branches(&self) -> Result<Vec<BranchRow>> {
+        Ok(self.lock().branches()?)
+    }
+    pub fn add_branch(&self, business: Business) -> Result<String> {
+        Ok(self.lock().add_branch(&business)?)
+    }
+    pub fn switch_branch(&self, id: String) -> Result<()> {
+        Ok(self.lock().switch_branch(&id)?)
+    }
+
+    pub fn doc_settings(&self) -> Result<DocSettings> {
+        Ok(self.lock().doc_settings()?)
+    }
+    pub fn set_doc_settings(&self, settings: DocSettings) -> Result<()> {
+        Ok(self.lock().set_doc_settings(&settings)?)
+    }
+    /// Saves a PNG or JPEG and returns its key.
+    pub fn save_picture(&self, content: Vec<u8>) -> Result<String> {
+        Ok(self.lock().save_picture(&content)?)
+    }
+    pub fn picture(&self, key: String) -> Result<Option<Vec<u8>>> {
+        Ok(self.lock().picture(&key)?)
     }
 
     pub fn setting(&self, key: String) -> Result<Option<String>> {
@@ -141,78 +179,148 @@ impl Core {
         Ok(list(self.lock().parties(&query, cursor(&after), limit)?))
     }
 
-    pub fn preview_bill(&self, bill: Bill) -> Result<BillPreview> {
-        let p = self.lock().preview_bill(&bill.into())?;
+    /// What the customer owes and has paid ahead.
+    pub fn opening_balance(&self, party_id: String) -> Result<i64> {
+        Ok(self.lock().opening_balance(&party_id)?)
+    }
+    /// Above zero: the customer owes money from before. Below zero: an advance.
+    pub fn set_opening_balance(&self, party_id: String, amount_paise: i64) -> Result<()> {
+        Ok(self.lock().set_opening_balance(&party_id, amount_paise)?)
+    }
+
+    pub fn preview_bill(&self, bill: BillInput) -> Result<BillPreview> {
+        let p = self.lock().preview_bill(&bill)?;
         let c = p.calc;
         let reason = serde_json::to_value(p.reason).map_err(Error::from)?;
         Ok(BillPreview {
             line_totals: c.lines.iter().map(|l| l.tax.total()).collect(),
-            totals: Totals {
-                discount: c.discount_total,
-                taxable: c.sum.taxable,
-                cgst: c.sum.cgst,
-                sgst: c.sum.sgst,
-                igst: c.sum.igst,
-                round_off: c.round_off,
-                payable: c.payable,
-            },
+            totals: Totals::new(c.sum, c.discount_total, c.round_off, c.payable),
             reason: reason.as_str().unwrap_or_default().to_string(),
             short: p.short,
+            below_cost: p.below_cost,
         })
     }
-    pub fn finalize_bill(&self, bill: Bill) -> Result<BillDetail> {
-        Ok(self.lock().finalize_bill(&bill.into())?.into())
+    pub fn finalize_bill(&self, bill: BillInput) -> Result<BillDetail> {
+        let done = self.lock().finalize_bill(&bill)?;
+        Ok(BillDetail::new(done, Language::English))
     }
-    pub fn cancel_bill(&self, id: String, reason: String) -> Result<()> {
-        Ok(self.lock().cancel_bill(&id, &reason)?)
+    /// `refund` says how money already paid goes back. Without it the money becomes an advance.
+    pub fn cancel_bill(
+        &self,
+        id: String,
+        reason: String,
+        refund: Option<PaymentInput>,
+    ) -> Result<()> {
+        Ok(self.lock().cancel_bill(&id, &reason, refund.as_ref())?)
     }
-    pub fn bill(&self, id: String) -> Result<BillDetail> {
-        Ok(self.lock().bill(&id)?.into())
+    /// Closes an order, quotation or challan of which the rest will not follow.
+    pub fn close_document(&self, id: String, reason: String) -> Result<()> {
+        Ok(self.lock().close_document(&id, &reason)?)
+    }
+    pub fn bill(&self, id: String, hindi: bool) -> Result<BillDetail> {
+        Ok(BillDetail::new(self.lock().bill(&id)?, language(hindi)))
     }
     /// Newest first. `after` is the id of the last row already shown.
     pub fn bills(
         &self,
-        party_id: Option<String>,
+        filter: BillFilter,
         after: Option<String>,
         limit: u32,
     ) -> Result<Vec<BillRow>> {
-        Ok(list(self.lock().bills(
-            party_id.as_deref(),
-            after.as_deref(),
-            limit,
-        )?))
+        Ok(self.lock().bills(&filter, after.as_deref(), limit)?)
     }
-    pub fn record_payment(&self, bill_id: String, payment: Payment) -> Result<()> {
-        Ok(self.lock().record_payment(&bill_id, &payment.into())?)
+    pub fn unpaid_bills(&self, party_id: String) -> Result<Vec<BillRow>> {
+        Ok(self.lock().unpaid_bills(&party_id)?)
     }
 
-    /// The bill as PDF. `language` is en, hi or both.
-    pub fn bill_pdf(&self, id: String, language: String) -> Result<Vec<u8>> {
-        let print = self.lock().bill(&id)?.print;
-        bill_pdf(&print, Language::parse(&language)).map_err(|e| CoreError::Failed {
-            code: "pdf_failed".into(),
-            detail: e.to_string(),
+    pub fn save_draft(&self, bill: BillInput) -> Result<()> {
+        Ok(self.lock().save_draft(&bill)?)
+    }
+    pub fn drafts(&self) -> Result<Vec<DraftRow>> {
+        Ok(self.lock().drafts()?)
+    }
+    pub fn draft(&self, id: String) -> Result<BillInput> {
+        Ok(self.lock().draft(&id)?)
+    }
+    pub fn delete_draft(&self, id: String) -> Result<()> {
+        Ok(self.lock().delete_draft(&id)?)
+    }
+    /// A new document with the same content, not saved yet.
+    pub fn duplicate(&self, id: String) -> Result<BillInput> {
+        Ok(self.lock().duplicate(&id)?)
+    }
+    /// The next document made from this one, not saved yet.
+    pub fn convert(&self, id: String, to: DocType) -> Result<BillInput> {
+        Ok(self.lock().convert(&id, to)?)
+    }
+
+    pub fn returnable(&self, bill_id: String) -> Result<Vec<ReturnableLine>> {
+        Ok(self.lock().returnable(&bill_id)?)
+    }
+    pub fn preview_note(&self, note: NoteInput) -> Result<NotePreview> {
+        let n = self.lock().preview_note(&note)?;
+        Ok(NotePreview {
+            totals: Totals::new(n.tax, 0, n.round_off, n.payable),
+            against_bill: n.against_bill,
         })
+    }
+    pub fn save_note(&self, note: NoteInput) -> Result<BillDetail> {
+        let done = self.lock().save_note(&note)?;
+        Ok(BillDetail::new(done, Language::English))
+    }
+
+    pub fn record_payment(&self, bill_id: String, payment: PaymentInput) -> Result<()> {
+        Ok(self.lock().record_payment(&bill_id, &payment)?)
+    }
+    pub fn receive_payment(&self, receipt: Receipt) -> Result<()> {
+        Ok(self.lock().receive_payment(&receipt.into())?)
+    }
+    pub fn use_advance(&self, bill_id: String, amount_paise: i64) -> Result<()> {
+        Ok(self.lock().use_advance(&bill_id, amount_paise)?)
+    }
+    pub fn refund(&self, party_id: String, payment: PaymentInput, notes: String) -> Result<()> {
+        Ok(self.lock().refund(&party_id, &payment, &notes)?)
+    }
+    pub fn cancel_payment(&self, id: String, reason: String) -> Result<()> {
+        Ok(self.lock().cancel_payment(&id, &reason)?)
+    }
+    pub fn write_off(&self, bill_id: String, reason: String) -> Result<()> {
+        Ok(self.lock().write_off(&bill_id, &reason)?)
+    }
+    pub fn payments(
+        &self,
+        party_id: Option<String>,
+        after: Option<String>,
+        limit: u32,
+    ) -> Result<Vec<PaymentListRow>> {
+        let store = self.lock();
+        Ok(store.payments(party_id.as_deref(), after.as_deref(), limit)?)
+    }
+    pub fn payment(&self, id: String) -> Result<PaymentListRow> {
+        Ok(self.lock().payment(&id)?)
+    }
+
+    pub fn expense_heads(&self) -> Result<Vec<ExpenseHead>> {
+        Ok(self.lock().expense_heads()?)
+    }
+    pub fn add_expense_head(&self, name: String) -> Result<String> {
+        Ok(self.lock().add_expense_head(&name)?)
+    }
+    pub fn save_expense(&self, expense: ExpenseInput) -> Result<()> {
+        Ok(self.lock().save_expense(&expense)?)
+    }
+    pub fn cancel_expense(&self, id: String, reason: String) -> Result<()> {
+        Ok(self.lock().cancel_expense(&id, &reason)?)
+    }
+    pub fn expenses(&self, after: Option<String>, limit: u32) -> Result<Vec<ExpenseRow>> {
+        Ok(self.lock().expenses(after.as_deref(), limit)?)
     }
 
     pub fn home(&self) -> Result<Home> {
-        let h = self.lock().home()?;
-        Ok(Home {
-            sales_today: h.sales_today,
-            bills_today: h.bills_today,
-            received_today: h.received_today,
-            receivable: h.receivable,
-            low_stock: h.low_stock,
-            products: h.products,
-            week: h
-                .week
-                .iter()
-                .map(|(d, a)| DaySales {
-                    date: d.indian(),
-                    amount: *a,
-                })
-                .collect(),
-        })
+        Ok(self.lock().home()?.into())
+    }
+    pub fn month(&self) -> Result<Month> {
+        Ok(self.lock().month()?)
     }
 
     pub fn check_data(&self) -> Result<Vec<DataProblem>> {
@@ -223,6 +331,37 @@ impl Core {
         };
         Ok(problems.into_iter().map(row).collect())
     }
+}
+
+pub(crate) fn language(hindi: bool) -> Language {
+    if hindi {
+        Language::Hindi
+    } else {
+        Language::English
+    }
+}
+
+/// Word of a report or document in the language of the app. An unknown key comes back as it is.
+#[uniffi::export]
+pub fn label(key: String, hindi: bool) -> String {
+    language(hindi).text(&key)
+}
+
+/// Moves a date by some days, for due dates and report periods.
+#[uniffi::export]
+pub fn add_days(date: Date, days: i64) -> Date {
+    date.add_days(days)
+}
+
+/// Makes the demo business in its own database. Real data is never touched.
+#[uniffi::export]
+pub fn create_demo(path: String, key: Vec<u8>) -> Result<()> {
+    let key = crate::key(key)?;
+    Ok(bos_storage_sqlite::create_demo(
+        path.as_ref(),
+        &key,
+        Box::new(SystemEnv),
+    )?)
 }
 
 #[uniffi::export]

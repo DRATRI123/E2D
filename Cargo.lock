@@ -265,6 +265,7 @@ dependencies = [
  "bos-documents",
  "bos-domain",
  "bos-render",
+ "bos-reports",
  "bos-storage-sqlite",
  "getrandom",
  "serde_json",

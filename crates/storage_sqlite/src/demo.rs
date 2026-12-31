@@ -164,7 +164,8 @@ pub fn create_demo(path: &Path, key: &[u8; 32], env: Box<dyn Env>) -> Result<()>
     let bill = |s: &Store, n: usize, t: DocType| BillInput {
         id: s.new_id(),
         doc_type: t,
-        party_id: (n % 3 > 0 || t != DocType::TaxInvoice).then(|| parties[n % 5].clone()),
+        party_id: (!n.is_multiple_of(3) || t != DocType::TaxInvoice)
+            .then(|| parties[n % 5].clone()),
         lines: (0..1 + n % 3)
             .map(|i| {
                 let (product, price) = &products[(n * 3 + i * 4) % 10];

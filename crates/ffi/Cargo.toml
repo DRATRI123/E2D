@@ -20,6 +20,7 @@ bindgen = ["uniffi/cli"]
 bos-domain.workspace = true
 bos-compliance-in.workspace = true
 bos-documents.workspace = true
+bos-reports.workspace = true
 bos-storage-sqlite.workspace = true
 bos-render.workspace = true
 getrandom.workspace = true

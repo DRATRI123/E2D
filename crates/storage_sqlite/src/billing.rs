@@ -318,7 +318,7 @@ impl Store {
             // Goods on a challan have left the shelf already.
             let wanted: i64 = (0..p.products.len())
                 .filter(|&j| p.products[j].id == prod.id)
-                .filter(|&j| !self.from_challan(&bill.lines[j]))
+                .filter(|&j| !self.is_challan_line(&bill.lines[j]))
                 .map(|j| p.calc.lines[j].stock_qty.0)
                 .sum();
             let first = p.products[..i].iter().all(|q| q.id != prod.id);
@@ -340,7 +340,7 @@ impl Store {
         })
     }
 
-    fn from_challan(&self, l: &BillLineInput) -> bool {
+    fn is_challan_line(&self, l: &BillLineInput) -> bool {
         let Some(item) = &l.source_item_id else {
             return false;
         };

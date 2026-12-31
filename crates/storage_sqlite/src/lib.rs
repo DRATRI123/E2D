@@ -17,6 +17,7 @@ mod journal;
 mod links;
 mod money;
 mod parties;
+mod receipts;
 mod reports;
 mod returns;
 mod security;
