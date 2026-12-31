@@ -1,6 +1,6 @@
 use crate::catalog::search_sql;
 use crate::db::{Action, Change, rows_json};
-use crate::setup::{clean, clean_lines, clean_phone, gstin_and_state};
+use crate::setup::{clean, clean_lines, clean_phone, clean_pin, gstin_and_state};
 use crate::{Error, Result, Store};
 use bos_compliance_in::Treatment;
 use bos_documents::Side;
@@ -30,6 +30,9 @@ pub struct PartyInput {
     pub price_list_id: Option<String>,
     /// Drug licence or another licence number, printed on bills.
     pub licence_no: String,
+    /// Town and PIN code, for e-invoice and e-way bill.
+    pub city: String,
+    pub pin: String,
 }
 
 #[derive(Debug, Clone)]
@@ -46,7 +49,7 @@ pub struct PartyRow {
 }
 
 const PARTY_COLUMNS: &str = "p.id,p.name,p.name_alt,p.phone,p.gstin,p.state_code,p.address,p.gst_treatment,
-    p.credit_days,p.is_customer,p.is_supplier,p.pan,p.credit_limit_paise,p.price_list_id,p.licence_no,
+    p.credit_days,p.is_customer,p.is_supplier,p.pan,p.credit_limit_paise,p.price_list_id,p.licence_no,p.city,p.pin,
     (SELECT coalesce(sum(l.debit_paise-l.credit_paise),0) FROM journal_lines l
      WHERE l.party_id=p.id AND l.account_id=(SELECT id FROM accounts WHERE org_id=?1 AND code='1100')),
     (SELECT coalesce(sum(l.credit_paise-l.debit_paise),0) FROM journal_lines l
@@ -75,11 +78,13 @@ fn party_row(r: &Row) -> rusqlite::Result<PartyRow> {
             credit_limit_paise: r.get(12)?,
             price_list_id: r.get(13)?,
             licence_no: r.get(14)?,
+            city: r.get(15)?,
+            pin: r.get(16)?,
         },
-        due_paise: r.get(15)?,
-        advance_paise: r.get(16)?,
-        payable_paise: r.get(17)?,
-        paid_ahead_paise: r.get(18)?,
+        due_paise: r.get(17)?,
+        advance_paise: r.get(18)?,
+        payable_paise: r.get(19)?,
+        paid_ahead_paise: r.get(20)?,
     })
 }
 
@@ -194,19 +199,20 @@ impl Action<'_> {
         self.tx.execute(
             "INSERT INTO parties (id,org_id,name,name_alt,phone,gstin,state_code,address,search_text,
                search_key,created_ms,updated_ms,gst_treatment,credit_days,is_customer,is_supplier,pan,
-               credit_limit_paise,price_list_id,licence_no)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+               credit_limit_paise,price_list_id,licence_no,city,pin)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)
              ON CONFLICT (id) DO UPDATE SET name=excluded.name,name_alt=excluded.name_alt,
                phone=excluded.phone,gstin=excluded.gstin,state_code=excluded.state_code,
                address=excluded.address,search_text=excluded.search_text,search_key=excluded.search_key,
                updated_ms=excluded.updated_ms,gst_treatment=excluded.gst_treatment,credit_days=excluded.credit_days,
                is_customer=excluded.is_customer,is_supplier=excluded.is_supplier,pan=excluded.pan,
                credit_limit_paise=excluded.credit_limit_paise,price_list_id=excluded.price_list_id,
-               licence_no=excluded.licence_no",
+               licence_no=excluded.licence_no,city=excluded.city,pin=excluded.pin",
             params![p.id, self.ctx.org, name, alt, phone, gstin, state, clean_lines(&p.address),
                     format!("{name} {alt} {phone} {gstin}").to_lowercase(),
                     search_key(&format!("{name} {alt}")), self.now, treatment, p.credit_days, customer, p.is_supplier, pan,
-                    p.credit_limit_paise, p.price_list_id, clean(&p.licence_no)],
+                    p.credit_limit_paise, p.price_list_id, clean(&p.licence_no),
+                    clean(&p.city), clean_pin(&p.pin)?],
         )?;
         let after = json!({ "parties": rows_json(&self.tx, "parties", "id", &p.id)? });
         let kind = if is_new {

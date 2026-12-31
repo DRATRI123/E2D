@@ -11,6 +11,9 @@ pub struct BusinessInput {
     pub name_alt: String,
     pub business_type: String,
     pub address: String,
+    /// Town and PIN code, for e-invoice and e-way bill.
+    pub city: String,
+    pub pin: String,
     pub phone: String,
     /// regular, composition or unregistered
     pub registration: String,
@@ -70,6 +73,16 @@ pub(crate) fn gstin_and_state(
     }
 }
 
+/// Six digits without spaces, or empty.
+pub(crate) fn clean_pin(s: &str) -> Result<String> {
+    let pin: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if pin.is_empty() || bos_compliance_in::papers::is_pin(&pin) {
+        Ok(pin)
+    } else {
+        Err(Error::Invalid("pin"))
+    }
+}
+
 /// Keeps + and digits, drops the Indian country code. Empty stays empty.
 pub(crate) fn clean_phone(s: &str) -> Result<String> {
     let mut digits: String = s.chars().filter(|c| !" -().+".contains(*c)).collect();
@@ -125,6 +138,7 @@ struct Checked {
     gstin: String,
     state: Option<String>,
     phone: String,
+    pin: String,
 }
 
 fn check(b: &BusinessInput) -> Result<Checked> {
@@ -145,6 +159,7 @@ fn check(b: &BusinessInput) -> Result<Checked> {
         gstin,
         state,
         phone: clean_phone(&b.phone)?,
+        pin: clean_pin(&b.pin)?,
     })
 }
 
@@ -179,8 +194,8 @@ impl Store {
                 params![ctx.registration, ctx.org, c.registration.as_str(), c.gstin, c.state, a.now, clean(&b.lut)],
             )?;
             t.execute(
-                "INSERT INTO branches (id,org_id,gst_registration_id,name) VALUES (?1,?2,?3,'Main')",
-                params![ctx.branch, ctx.org, ctx.registration],
+                "INSERT INTO branches (id,org_id,gst_registration_id,name,city,pin) VALUES (?1,?2,?3,'Main',?4,?5)",
+                params![ctx.branch, ctx.org, ctx.registration, clean(&b.city), c.pin],
             )?;
             t.execute(
                 "INSERT INTO warehouses VALUES (?1,?2,?3,'Main')",
@@ -221,6 +236,10 @@ impl Store {
                 ("UPDATE branches SET address=?2 WHERE id=?1", &a.ctx.branch)
             };
             a.tx.execute(sql, [id, &clean_lines(&b.address)])?;
+            a.tx.execute(
+                "UPDATE branches SET city=?2,pin=?3 WHERE id=?1",
+                [&a.ctx.branch, &clean(&b.city), &c.pin],
+            )?;
             a.tx.execute(
                 "UPDATE gst_registrations SET registration_type=?2,gstin=?3,state_code=?4,updated_ms=?5,lut=?6 WHERE id=?1",
                 params![a.ctx.registration, c.registration.as_str(), c.gstin, c.state, a.now, clean(&b.lut)],
@@ -284,13 +303,15 @@ impl Store {
                 ],
             )?;
             a.tx.execute(
-                "INSERT INTO branches VALUES (?1,?2,?3,?4,?5)",
+                "INSERT INTO branches VALUES (?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     branch,
                     a.ctx.org,
                     registration,
                     clean(&b.name),
-                    clean_lines(&b.address)
+                    clean_lines(&b.address),
+                    clean(&b.city),
+                    c.pin
                 ],
             )?;
             a.tx.execute(
@@ -467,7 +488,7 @@ pub(crate) fn put_setting(conn: &Connection, key: &str, value: &str) -> Result<(
 pub(crate) fn business(conn: &Connection, c: &Context) -> Result<Business> {
     Ok(conn.query_row(
         "SELECT o.name,o.name_alt,o.business_type,coalesce(nullif(b.address,''),o.address),o.phone,
-                g.registration_type,g.gstin,g.state_code,g.lut
+                g.registration_type,g.gstin,g.state_code,g.lut,b.city,b.pin
          FROM organizations o JOIN branches b ON b.id=?2 JOIN gst_registrations g ON g.id=b.gst_registration_id
          WHERE o.id=?1",
         [&c.org, &c.branch],
@@ -482,6 +503,8 @@ pub(crate) fn business(conn: &Connection, c: &Context) -> Result<Business> {
                 gstin: r.get(6)?,
                 state_code: r.get(7)?,
                 lut: r.get(8)?,
+                city: r.get(9)?,
+                pin: r.get(10)?,
             })
         },
     )?)

@@ -1,4 +1,13 @@
 //! India-specific rules. Rates, dates and state codes are data files, not code.
+pub mod einvoice;
+pub mod eway;
+pub mod gstr1;
+mod json;
+mod limits;
+pub mod papers;
+
+pub use limits::{LIMITS, Limit, credit_note_until, limit, uqc};
+
 use bos_domain::{Date, Supply};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;

@@ -4,6 +4,7 @@ use crate::db::{Action, Change, rows_json};
 use crate::journal::Source;
 use crate::links::rank;
 use crate::money::{PartyMoney, PaymentInput, party_money};
+use crate::parties::PartyInput;
 use crate::settings::DocSettings;
 use crate::setup::{Business, business, clean, clean_lines};
 use crate::stock::{Choice, Movement, Pick, in_base};
@@ -223,6 +224,21 @@ pub(crate) fn seller_contact(b: &Business) -> Contact {
         phone: b.phone.clone(),
         gstin: b.gstin.clone(),
         state_code: b.state_code.clone().unwrap_or_default(),
+        city: b.city.clone(),
+        pin: b.pin.clone(),
+    }
+}
+
+pub(crate) fn party_contact(p: PartyInput) -> Contact {
+    Contact {
+        name: p.name,
+        name_alt: p.name_alt,
+        address: p.address,
+        phone: p.phone,
+        gstin: p.gstin,
+        state_code: p.state_code.unwrap_or_default(),
+        city: p.city,
+        pin: p.pin,
     }
 }
 
@@ -243,14 +259,7 @@ fn prepare(s: &Store, bill: &BillInput) -> Result<Prepared> {
             treatment = Treatment::parse(&p.gst_treatment).unwrap_or_default();
             credit_days = p.credit_days;
             credit_limit = p.credit_limit_paise;
-            Contact {
-                name: p.name,
-                name_alt: p.name_alt,
-                address: p.address,
-                phone: p.phone,
-                gstin: p.gstin,
-                state_code: p.state_code.unwrap_or_default(),
-            }
+            party_contact(p)
         }
     };
     if let Some(p) = &bill.place_of_supply

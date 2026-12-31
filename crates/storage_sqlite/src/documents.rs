@@ -132,7 +132,7 @@ fn parse_date(s: &str, i: usize) -> rusqlite::Result<Date> {
     })
 }
 
-fn type_col(r: &rusqlite::Row, i: usize) -> rusqlite::Result<DocType> {
+pub(crate) fn type_col(r: &rusqlite::Row, i: usize) -> rusqlite::Result<DocType> {
     DocType::parse(&r.get::<_, String>(i)?).ok_or(rusqlite::Error::InvalidQuery)
 }
 
@@ -360,7 +360,7 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
     };
     let mut st = conn.prepare_cached(
         "SELECT name,name_alt,hsn,qty_e3,free_qty_e3,unit,unit_price_e4,
-                line_discount_paise+invoice_discount_paise,rate_bp,taxable_paise,cgst_paise,sgst_paise,igst_paise
+                line_discount_paise+invoice_discount_paise,rate_bp,taxable_paise,cgst_paise,sgst_paise,igst_paise,id,mrp_paise
          FROM document_items WHERE document_id=?1 ORDER BY line_no",
     )?;
     let mut rows = st.query([id])?;
@@ -383,6 +383,7 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
             rate_bp: r.get(8)?,
             taxable: tax.taxable,
             total: tax.total(),
+            details: line_details(conn, &r.get::<_, String>(13)?, r.get(14)?)?,
         };
         add_tax(&l.hsn, l.rate_bp, &tax);
         lines.push(l);
@@ -419,6 +420,7 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
         serde_json::from_str(&buyer)?,
     );
     let extras: Extras = serde_json::from_str(&extras)?;
+    let (details, irn, signed_qr) = bill_details(conn, id)?;
     Ok(conn.query_row(
         "SELECT d.number,d.doc_date,d.registration_type,coalesce(d.place_of_supply,''),d.supply,d.discount_paise,
                 d.taxable_paise,d.cgst_paise,d.sgst_paise,d.igst_paise,d.round_off_paise,d.payable_paise,
@@ -460,7 +462,121 @@ fn print_bill(conn: &Connection, id: &str, cancelled: bool) -> Result<PrintBill>
                 extras,
                 left: 0,
                 cancelled,
+                details,
+                irn,
+                signed_qr,
             })
         },
     )?)
+}
+
+type Details = Vec<(String, String)>;
+
+/// Batch, expiry, price on the pack and serial numbers of one line.
+fn line_details(conn: &Connection, item: &str, mrp: Option<Paise>) -> Result<Details> {
+    let mut out: Details = vec![];
+    let mut add = |key: &str, value: String| {
+        if !value.is_empty() {
+            out.push((key.into(), value));
+        }
+    };
+    let mut st = conn.prepare_cached(
+        "SELECT batch_no,expires_on,qty_e3,count(*) OVER (),maker FROM item_batches WHERE item_id=?1 ORDER BY expires_on,batch_no",
+    )?;
+    let mut rows = st.query([item])?;
+    while let Some(r) = rows.next()? {
+        let (mut batch, count): (String, i64) = (r.get(0)?, r.get(3)?);
+        if count > 1 {
+            batch += &format!(" ({})", bos_domain::format::quantity(Qty(r.get(2)?)));
+        }
+        add("batch", batch);
+        // Packs show month and year.
+        let expiry: Option<String> = r.get(1)?;
+        let day = expiry.map(|d| parse_date(&d, 1)).transpose()?;
+        add(
+            "expiry",
+            day.map_or(String::new(), |d| format!("{:02}/{}", d.month(), d.year())),
+        );
+        add("maker", r.get(4)?);
+    }
+    add("mrp", mrp.map_or(String::new(), bos_domain::format::money));
+    let mut st = conn.prepare_cached(
+        "SELECT s.serial_no FROM item_serials i JOIN serials s ON s.id=i.serial_id WHERE i.item_id=?1 ORDER BY 1",
+    )?;
+    let serials = st.query_map([item], |r| r.get::<_, String>(0))?;
+    add(
+        "serial-no",
+        serials.collect::<rusqlite::Result<Vec<_>>>()?.join(", "),
+    );
+    out.dedup();
+    Ok(out)
+}
+
+/// What belongs to the whole paper: numbers of others, transport, e-invoice.
+fn bill_details(conn: &Connection, id: &str) -> Result<(Details, Details, String)> {
+    let (mut out, mut irn, mut qr): (Details, Details, String) = Default::default();
+    let day = |d: Option<String>| {
+        d.and_then(|d| d.parse::<Date>().ok())
+            .map_or(String::new(), Date::indian)
+    };
+    let (number, date): (String, Option<String>) = conn.query_row(
+        "SELECT ref_number,ref_date FROM documents WHERE id=?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if !number.is_empty() {
+        let text = [number, day(date)].join("  ");
+        out.push(("supplier-bill".into(), text.trim().into()));
+    }
+    let mut st = conn.prepare_cached(
+        "SELECT kind,number,ack_number,number_date,valid_until,signed_qr FROM government_numbers
+         WHERE document_id=?1 AND cancelled_ms IS NULL ORDER BY kind",
+    )?;
+    let mut rows = st.query([id])?;
+    while let Some(r) = rows.next()? {
+        let (kind, number, ack): (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+        let (made, until) = (day(r.get(3)?), day(r.get(4)?));
+        if kind == "irn" {
+            irn = vec![
+                ("irn".into(), number),
+                ("irn-ack".into(), format!("{ack}  {made}")),
+            ];
+            irn.retain(|x| !x.1.trim().is_empty());
+            qr = r.get(5)?;
+        } else {
+            out.push((
+                "eway-bill".into(),
+                format!("{number}  {made}").trim().into(),
+            ));
+            if !until.is_empty() {
+                out.push(("valid-until".into(), until));
+            }
+        }
+    }
+    let transport: Option<[Option<String>; 4]> = conn
+        .query_row(
+            "SELECT nullif(vehicle_no,''),nullif(transporter_name,''),nullif(transport_doc_no,''),ship_json
+             FROM transport_details WHERE document_id=?1",
+            [id],
+            |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?]),
+        )
+        .optional()?;
+    if let Some([vehicle, name, paper, ship]) = transport {
+        let named = [
+            ("vehicle", vehicle),
+            ("transporter", name),
+            ("transport-paper", paper),
+        ];
+        out.extend(
+            named
+                .into_iter()
+                .filter_map(|(k, v)| Some((k.to_string(), v?))),
+        );
+        if let Some(s) = ship.and_then(|s| serde_json::from_str::<crate::ShipTo>(&s).ok()) {
+            let parts = [s.name, s.address.replace('\n', ", "), s.city, s.pin];
+            let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+            out.push(("ship-to".into(), parts.join(", ")));
+        }
+    }
+    Ok((out, irn, qr))
 }

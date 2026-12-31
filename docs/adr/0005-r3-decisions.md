@@ -39,3 +39,14 @@ Date: 2026-12-31. Status: accepted, changed when the accountant says so.
 - **A bank line is matched only when the user confirms.** The app suggests an entry with the same amount and reference or near date. Money on the statement must be released before it can be cancelled.
 - **Closing a year** checks the data, moves the profit to "Profit of earlier years" (3100) on the last day and locks the year. It can be opened again with a reason. Profit reports leave that entry out.
 - **Only the last 4 digits of a bank account are kept.**
+
+## GST
+
+- **The app makes files, the user uploads them.** Nothing is sent. A return is "filed" only after the user types in the acknowledgement number of the portal.
+- **Files are made only from stored documents.** Nothing is calculated again, so the file and the bill cannot differ. Tests compare all taxes with the ledger.
+- **Limits and dates are rows in `gst_limits.json`** with a source, like the tax rates.
+- **What is missing is named, bill by bill.** GSTR-1 is still made; e-invoice and e-way bill files are not, because the portal takes them whole or not at all.
+- **Freight and packing take the HSN code of the most valuable item** on the bill, as the law treats them as part of the goods.
+- **GSTR-3B is a working, not a file.** The user compares it with GSTR-2B and types it in.
+- **Numbers of the portals are text** and can be cancelled but not removed.
+- **Not built:** TDS and TCS, import of goods and services, GST on advances for services, amendments of earlier returns (tables 9A and 10). An amendment is made on the portal.

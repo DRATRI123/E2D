@@ -145,6 +145,11 @@ pub struct Business {
     pub state_code: Option<String>,
     /// Number of the letter of undertaking, for export and SEZ bills without tax.
     pub lut: String,
+    /// Town and PIN code, for e-invoice and e-way bill.
+    #[uniffi(default = "")]
+    pub city: String,
+    #[uniffi(default = "")]
+    pub pin: String,
 }
 
 pub type BranchRow = s::BranchRow;

@@ -23,6 +23,8 @@ struct Page<'a> {
     pictures: &'a Pictures,
     main: Rgb,
     small: bool,
+    /// Goods and quantities only, for the person who packs.
+    packing: bool,
 }
 
 /// rrggbb. Anything else, and colours too light to read, become the normal ink.
@@ -46,6 +48,7 @@ pub(crate) fn layout(
     o: &PrintOptions,
     pictures: &Pictures,
     copy: Option<CopyMark>,
+    packing: bool,
 ) -> Canvas {
     let small = o.paper == Paper::A5;
     let mut c = Canvas::new(if small { A5 } else { A4 });
@@ -56,9 +59,14 @@ pub(crate) fn layout(
         pictures,
         main: color(&o.color),
         small,
+        packing,
     };
     p.header(&mut c, copy);
     p.items(&mut c);
+    if packing {
+        p.packed(&mut c);
+        return c;
+    }
     let texts_done = p.totals(&mut c);
     if o.tax_summary && taxed(b) && !b.tax_rows.is_empty() {
         p.tax_table(&mut c);
@@ -102,25 +110,32 @@ impl Page<'_> {
         self.o.hsn && !self.small && self.b.lines.iter().any(|l| !l.hsn.is_empty())
     }
 
-    /// Serial and item stand first, the rest is shown only when it is used.
-    fn columns(&self, c: &Canvas) -> Vec<Column> {
-        let b = self.b;
-        let mut wanted: Vec<(&str, f32)> = vec![];
-        if self.hsn_column() {
-            wanted.push(("hsn", 50.0));
-        }
-        wanted.push(("quantity", 56.0));
+    fn money_columns(&self, wanted: &mut Vec<(&str, f32)>) {
         wanted.push(("rate", 58.0));
-        if b.lines.iter().any(|l| l.discount != 0) {
+        if self.b.lines.iter().any(|l| l.discount != 0) {
             wanted.push(("discount", 52.0));
         }
-        if taxed(b) {
+        if taxed(self.b) {
             wanted.push(("tax-rate", 40.0));
             if !self.small {
                 wanted.push(("taxable", 66.0));
             }
         }
         wanted.push(("amount", 72.0));
+    }
+
+    /// Serial and item stand first, the rest is shown only when it is used.
+    fn columns(&self, c: &Canvas) -> Vec<Column> {
+        let mut wanted: Vec<(&str, f32)> = vec![];
+        if self.hsn_column() {
+            wanted.push(("hsn", 50.0));
+        }
+        wanted.push(("quantity", if self.packing { 90.0 } else { 56.0 }));
+        if self.packing {
+            wanted.push(("packed", 60.0));
+        } else {
+            self.money_columns(&mut wanted);
+        }
         let (left, mut edge) = (c.left_edge(), c.right_edge() - 4.0);
         let mut out = vec![];
         for (key, w) in wanted.into_iter().rev() {
@@ -160,6 +175,10 @@ impl Page<'_> {
             out.push(l.hsn.clone());
         }
         out.push(qty);
+        if self.packing {
+            out.push("[    ]".into());
+            return out;
+        }
         out.push(unit_price(l.unit_price));
         if b.lines.iter().any(|l| l.discount != 0) {
             out.push(if l.discount == 0 {
@@ -216,7 +235,11 @@ impl Page<'_> {
             top + 14.0,
             side,
             Style::new(14.0, true, INK),
-            &title(b.doc_type, lang),
+            &if self.packing {
+                self.t("packing-list")
+            } else {
+                title(b.doc_type, lang)
+            },
         );
         ry -= 5.0;
         if let Some(mark) = copy {
@@ -276,7 +299,57 @@ impl Page<'_> {
                 &state_name(&b.place_of_supply, lang),
             );
         }
-        c.y = y.max(top + 28.0) + 4.0;
+        let mut ry = top + 28.0;
+        for (key, value) in &b.details {
+            let line = format!("{}: {value}", self.t(key));
+            ry = c.block_right(right, ry, right - left - half - 12.0, SMALL, &line);
+        }
+        c.y = y.max(ry) + 4.0;
+        if !self.packing && !(b.signed_qr.is_empty() && b.irn.is_empty()) {
+            self.einvoice(c);
+        }
+    }
+
+    /// Number and signed QR code of the e-invoice portal. The code holds long text, so it is large.
+    fn einvoice(&self, c: &mut Canvas) {
+        let (left, right, side) = (c.left_edge(), c.right_edge(), 118.0);
+        let (top, mut x) = (c.y, left);
+        if !self.b.signed_qr.is_empty() {
+            c.qr(left - 6.0, top - 8.0, side, &self.b.signed_qr);
+            x += side + 4.0;
+        }
+        let mut y = c.block(x, top + 6.0, right - x, STRONG, &self.t("e-invoice"));
+        for (key, value) in &self.b.irn {
+            y = c.block(x, y, right - x, SMALL, &format!("{}: {value}", self.t(key)));
+        }
+        let below = if x > left { top + side } else { y };
+        c.y = below.max(y) + 6.0;
+    }
+
+    /// Below the packing list: who packed and who checked.
+    fn packed(&self, c: &mut Canvas) {
+        c.need(50.0);
+        let count = self.b.lines.len();
+        c.left(
+            c.left_edge(),
+            c.y + 4.0,
+            STRONG,
+            &format!("{}: {count}", self.t("items-count")),
+        );
+        c.y += 34.0;
+        c.left(
+            c.left_edge(),
+            c.y,
+            BODY,
+            &format!("{}: ______________", self.t("packed-by")),
+        );
+        c.right(
+            c.right_edge(),
+            c.y,
+            BODY,
+            &format!("{}: ______________", self.t("checked-by")),
+        );
+        c.y += 14.0;
     }
 
     fn items(&self, c: &mut Canvas) {
@@ -287,9 +360,13 @@ impl Page<'_> {
             if self.small && self.o.hsn && !l.hsn.is_empty() {
                 alt = format!("{alt}\nHSN {}", l.hsn);
             }
+            if !l.details.is_empty() {
+                alt = format!("{alt}\n{}", details(&l.details, self.lang));
+            }
+            let alt = alt.trim_start().to_string();
             self.row(c, &cols, &(i + 1).to_string(), &name, &alt, &self.cells(l));
         }
-        for charge in &self.b.charges {
+        for charge in self.b.charges.iter().filter(|_| !self.packing) {
             let mut cells = vec![String::new(); cols.len() - 3];
             cells.push(money(charge.total));
             if taxed(self.b) {

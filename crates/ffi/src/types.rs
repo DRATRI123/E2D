@@ -204,6 +204,10 @@ pub struct Party {
     pub price_list_id: Option<String>,
     #[uniffi(default = "")]
     pub licence_no: String,
+    #[uniffi(default = "")]
+    pub city: String,
+    #[uniffi(default = "")]
+    pub pin: String,
 }
 
 impl From<Party> for s::PartyInput {
@@ -224,6 +228,8 @@ impl From<Party> for s::PartyInput {
             credit_limit_paise: p.credit_limit_paise,
             price_list_id: p.price_list_id,
             licence_no: p.licence_no,
+            city: p.city,
+            pin: p.pin,
         }
     }
 }
@@ -251,6 +257,8 @@ impl From<s::PartyRow> for Party {
             credit_limit_paise: p.credit_limit_paise,
             price_list_id: p.price_list_id,
             licence_no: p.licence_no,
+            city: p.city,
+            pin: p.pin,
         }
     }
 }

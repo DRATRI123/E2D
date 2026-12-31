@@ -2,7 +2,7 @@
 //!
 //! Goods that arrive go from `GoodsReceived` into stock. The supplier's bill fills
 //! `GoodsReceived` again, so that account always shows goods that are here but not billed yet.
-use crate::billing::{BoughtHead, ChargeLine, Header, Item, seller_contact, tag};
+use crate::billing::{BoughtHead, ChargeLine, Header, Item, party_contact, seller_contact, tag};
 use crate::catalog::{ProductRow, tax_rate};
 use crate::db::{Action, Change};
 use crate::journal::Source;
@@ -196,14 +196,8 @@ fn prepare(s: &Store, p: &PurchaseInput) -> Result<Prepared> {
         return Err(Error::Required("supplier"));
     }
     let party = s.party(&p.party_id)?.party;
-    let supplier = Contact {
-        name: party.name,
-        name_alt: party.name_alt,
-        address: party.address,
-        phone: party.phone,
-        gstin: party.gstin,
-        state_code: party.state_code.unwrap_or_default(),
-    };
+    let credit_days = party.credit_days;
+    let supplier = party_contact(party);
     if p.reverse_charge && registration == Registration::Unregistered {
         return Err(Error::Invalid("reverse_charge"));
     }
@@ -305,7 +299,7 @@ fn prepare(s: &Store, p: &PurchaseInput) -> Result<Prepared> {
     let kept = |t: &Tax| t.taxable + if claimed { 0 } else { tax_of(t) };
     let base: Vec<Paise> = calc.lines.iter().map(|l| kept(&l.tax)).collect();
     let extra = spread(calc.charges.iter().map(&kept).sum(), &base);
-    let days = party.credit_days.filter(|_| p.doc_type == PurchaseInvoice);
+    let days = credit_days.filter(|_| p.doc_type == PurchaseInvoice);
     Ok(Prepared {
         products,
         units,

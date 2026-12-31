@@ -49,7 +49,7 @@ pub fn bill_pdf(
         .map(|m| {
             let mark = marked.then_some(*m);
             match o.paper {
-                Paper::A4 | Paper::A5 => page::layout(b, lang, o, pictures, mark),
+                Paper::A4 | Paper::A5 => page::layout(b, lang, o, pictures, mark, false),
                 Paper::Mm80 | Paper::Mm58 => receipt::layout(b, lang, o, pictures, mark),
             }
         })
@@ -62,6 +62,23 @@ pub fn bill_pdf(
         return bill_pdf(b, lang, o, &Pictures::default(), copies);
     }
     pdf
+}
+
+/// Items and quantities without prices, for packing the goods. Always a page, never a receipt.
+pub fn packing_list_pdf(
+    b: &PrintBill,
+    lang: Language,
+    o: &PrintOptions,
+) -> Result<Vec<u8>, RenderError> {
+    let paper = if o.paper == Paper::A4 {
+        Paper::A4
+    } else {
+        Paper::A5
+    };
+    let o = PrintOptions { paper, ..o.clone() };
+    let page = page::layout(b, lang, &o, &Pictures::default(), None, true);
+    let footer = |n: usize, count: usize| format!("{}  ·  {n}/{count}", b.number);
+    finish(&[page], &b.number, &footer)
 }
 
 /// Receipt for money received or given back, on receipt paper or a page of A5.

@@ -121,6 +121,15 @@ pub(crate) fn layout(
             ),
         );
     }
+    for (key, value) in b.details.iter().chain(&b.irn) {
+        r.text(TEXT, &format!("{}: {value}", t(key)));
+    }
+    if !b.signed_qr.is_empty() {
+        let side = r.room().min(150.0);
+        let x = r.c.left_edge() + (r.room() - side) / 2.0;
+        r.c.qr(x, r.c.y - 8.0, side, &b.signed_qr);
+        r.c.y += side + 4.0;
+    }
     for remark in remarks(b, lang) {
         r.text(TEXT, &remark);
     }
@@ -130,6 +139,7 @@ pub(crate) fn layout(
         let (name, alt) = both_names(&l.name, &l.name_alt, lang);
         r.text(BOLD, &name);
         r.text(TEXT, &alt);
+        r.text(TEXT, &details(&l.details, lang));
         let mut what = format!(
             "{} {} x {}",
             quantity(l.qty),

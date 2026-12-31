@@ -1,6 +1,8 @@
 use bos_documents::*;
 use bos_domain::Qty;
-use bos_render::{Language, Pictures, bill_pdf, receipt_pdf, report_pdf, share_text, upi_link};
+use bos_render::{
+    Language, Pictures, bill_pdf, packing_list_pdf, receipt_pdf, report_pdf, share_text, upi_link,
+};
 use bos_reports::{Cell, Column, Kind, Report, Row};
 
 fn sample(lines: usize) -> PrintBill {
@@ -16,6 +18,11 @@ fn sample(lines: usize) -> PrintBill {
         rate_bp: 500,
         taxable: 53_730,
         total: 56_416,
+        details: vec![
+            ("batch".into(), "A12".into()),
+            ("expiry".into(), "05/2028".into()),
+            ("mrp".into(), "210.00".into()),
+        ],
     };
     let n = lines as i64;
     PrintBill {
@@ -30,6 +37,7 @@ fn sample(lines: usize) -> PrintBill {
             phone: "9800000000".into(),
             gstin: "24AAPFU0939F1ZV".into(),
             state_code: "24".into(),
+            ..Default::default()
         },
         buyer: Contact {
             name: "Ramesh Kumar".into(),
@@ -72,6 +80,9 @@ fn sample(lines: usize) -> PrintBill {
         },
         left: 56_400 * n - 10_000,
         cancelled: false,
+        details: vec![("vehicle".into(), "GJ05AB1234".into())],
+        irn: vec![],
+        signed_qr: String::new(),
     }
 }
 
@@ -292,4 +303,26 @@ fn receipts_and_reports() {
         &report_pdf(&report(60), &seller, "30-12-2026 12:00", Language::Hindi).unwrap(),
     );
     report_pdf(&report(0), &seller, "", Language::English).unwrap();
+}
+
+#[test]
+fn packing_list_and_einvoice() {
+    let mut b = sample(3);
+    b.irn = vec![
+        ("irn".into(), "a1".repeat(32)),
+        ("irn-ack".into(), "112210000012345  30-12-2026".into()),
+    ];
+    // A signed code of the portal has about this length.
+    b.signed_qr = "eyJhbGciOiJSUzI1NiIsImtpZCI6".repeat(38);
+    for paper in [Paper::A4, Paper::A5, Paper::Mm80, Paper::Mm58] {
+        let o = options(paper);
+        let plain = bill_pdf(&sample(3), Language::Both, &o, &Pictures::default(), 1).unwrap();
+        let signed = bill_pdf(&b, Language::Both, &o, &Pictures::default(), 1).unwrap();
+        assert!(signed.len() > plain.len());
+        let list = packing_list_pdf(&b, Language::Both, &o).unwrap();
+        if let Ok(dir) = std::env::var("BOS_PDF_DIR") {
+            std::fs::write(format!("{dir}/signed-{paper:?}.pdf"), signed).unwrap();
+            std::fs::write(format!("{dir}/packing-{paper:?}.pdf"), list).unwrap();
+        }
+    }
 }

@@ -18,7 +18,7 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Feature | Status | Test evidence | Known limits |
 |---|---|---|---|
 | Quotation, estimate, pro forma, order, challan; turn one into the next, also in parts | Testing | Scenario 6, `documents.rs`, emulator | |
-| Credit note and debit note | Testing | Scenario 4: part returns add up to the bill to the paisa; emulator | No warning about the last day for a GST credit note. See [FACTS](FACTS.md) |
+| Credit note and debit note | Testing | Scenario 4: part returns add up to the bill to the paisa; emulator | Warning about the last day for GST comes with the R3 screens |
 | Charges, notes, due date, terms, held bills | Testing | Storage tests, emulator | |
 | Sales to SEZ and outside India, LUT | Testing | Storage tests | Rupees only. **Accountant should check** |
 | Split and part payments, advance, refund, write-off, undo of a payment | Testing | Scenario 3, thousands of random actions with the books equal | |
@@ -76,6 +76,10 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | No screens yet |
 | Price lists, buy-and-get-free, coupons, credit limit, cash shift | In development | `selling.rs` | No screens yet |
 | Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | No screens yet |
+| GSTR-1 file, GSTR-3B working, GST on purchases, limits by date | In development | `gst.rs`: all taxes equal the ledger to the paisa | Not tried on the portal. **Accountant should check** |
+| E-invoice and e-way bill files, IRN, QR and e-way number on the bill | In development | `gst.rs` | Not tried on the portals. Try one bill first |
+| Batch, expiry, maker, MRP, serial number on bills; packing list | In development | `render` tests, looked at | |
+| Warning for a GST credit note after 30 November | In development | `gst.rs`, `limits.rs` | |
 | 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | No screens yet |
 
 ## Not in R2

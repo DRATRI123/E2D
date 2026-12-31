@@ -8,6 +8,7 @@ use crate::settle::Item;
 use crate::setup::{clean, clean_lines};
 use crate::stock::{Movement, in_base};
 use crate::{BillDetail, Error, Result, Store};
+use bos_compliance_in::credit_note_until;
 use bos_documents::{DocType, Extras, Side};
 use bos_domain::returns::{Returned, return_part};
 use bos_domain::*;
@@ -74,6 +75,8 @@ pub struct NoteTotals {
     pub payable: Paise,
     /// Part that lowers the dues of the bill. The rest is the customer's credit.
     pub against_bill: Paise,
+    /// The last day for a GST credit note is over: this one does not lower the tax any more.
+    pub late_for_gst: Option<Date>,
 }
 
 /// The original line as it was billed.
@@ -158,7 +161,16 @@ impl Store {
 
     /// Totals while the user is choosing. Saves nothing.
     pub fn preview_note(&self, n: &NoteInput) -> Result<NoteTotals> {
-        Ok(plan(&self.conn, n)?.totals)
+        let mut totals = plan(&self.conn, n)?.totals;
+        let date: String = self.conn.query_row(
+            "SELECT doc_date FROM documents WHERE id=?1",
+            [&n.bill_id],
+            |r| r.get(0),
+        )?;
+        let last = credit_note_until(date.parse().map_err(|_| Error::Invalid("date"))?);
+        let taxed = totals.tax.total() != totals.tax.taxable && n.kind != NoteKind::PriceRise;
+        totals.late_for_gst = (taxed && self.today() > last).then_some(last);
+        Ok(totals)
     }
 
     pub fn save_note(&mut self, n: &NoteInput) -> Result<BillDetail> {
@@ -357,6 +369,7 @@ pub(crate) fn plan(conn: &rusqlite::Connection, n: &NoteInput) -> Result<Plan> {
             round_off: value - total,
             payable: value,
             against_bill: due,
+            late_for_gst: None,
         },
         party,
         supply,

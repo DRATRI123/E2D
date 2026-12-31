@@ -1,0 +1,18 @@
+{
+  "checked_on": "2026-12-31",
+  "note": "Amounts are in paise. effective 'to' is the last day. Confirm with an accountant.",
+  "limits": [
+    { "key": "b2c_large", "value": 25000000, "from": "2017-07-01", "to": "2024-07-31", "source": "GSTN Returns Offline Tool manual, sheet B2CL" },
+    { "key": "b2c_large", "value": 10000000, "from": "2024-08-01", "to": null, "source": "GSTN Returns Offline Tool manual, sheet B2CL" },
+    { "key": "hsn_digits_small", "value": 4, "from": "2021-04-01", "to": null, "source": "Notification 78/2020-Central Tax; GSTN advisory on Table 12, 25-04-2025" },
+    { "key": "hsn_digits_large", "value": 6, "from": "2021-04-01", "to": null, "source": "Notification 78/2020-Central Tax; GSTN advisory on Table 12, 25-04-2025" },
+    { "key": "hsn_split", "value": 1, "from": "2025-05-01", "to": null, "source": "GSTN advisory on Table 12, 25-04-2025: B2B and B2C apart, Table 13 needed" },
+    { "key": "eway_bill", "value": 5000000, "from": "2018-04-01", "to": null, "source": "CGST Rule 138. States may have other limits for sales inside the state" },
+    { "key": "eway_max_km", "value": 4000, "from": "2018-04-01", "to": null, "source": "NIC e-way bill API 1.03" },
+    { "key": "einvoice_version", "value": 11, "from": "2020-10-01", "to": "2026-12-31", "source": "NIC e-invoice API 1.03" },
+    { "key": "einvoice_version", "value": 12, "from": "2027-01-01", "to": null, "source": "Notification 05/2026-Central Tax, 26-10-2026, read in articles only" },
+    { "key": "einvoice_reverse_charge", "value": 1, "from": "2027-01-01", "to": null, "source": "Notifications 04/2026 and 05/2026-Central Tax, GSTN advisories 678 and 688, read in articles only" },
+    { "key": "einvoice_days", "value": 30, "from": "2025-04-01", "to": null, "source": "GSTN advisory: turnover of 10 crore and more" },
+    { "key": "credit_note_last_day", "value": 1130, "from": "2022-10-01", "to": null, "source": "CGST Act section 34(2): 30 November after the end of the financial year of the sale" }
+  ]
+}

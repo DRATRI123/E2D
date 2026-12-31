@@ -68,6 +68,12 @@ pub fn facts(b: &PrintBill, lang: Language) -> Vec<(String, String)> {
     out
 }
 
+/// "Batch: A12 · Expiry: 05/2027"
+pub fn details(list: &[(String, String)], lang: Language) -> String {
+    let one = |(key, value): &(String, String)| format!("{}: {value}", lang.text(key));
+    list.iter().map(one).collect::<Vec<_>>().join(" · ")
+}
+
 /// Sentences that the law asks for, and warnings.
 pub fn remarks(b: &PrintBill, lang: Language) -> Vec<String> {
     let mut keys = vec![];

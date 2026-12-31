@@ -501,7 +501,8 @@ impl Action<'_> {
             if let Some(b) = &p.batch {
                 self.tx
                     .prepare_cached(
-                        "INSERT INTO item_batches SELECT ?1,id,batch_no,expires_on,mrp_paise,?3 FROM batches WHERE id=?2",
+                        "INSERT INTO item_batches SELECT ?1,b.id,b.batch_no,b.expires_on,b.mrp_paise,?3,p.manufacturer
+                         FROM batches b JOIN products p ON p.id=b.product_id WHERE b.id=?2",
                     )?
                     .execute(params![item, b, p.qty])?;
             }

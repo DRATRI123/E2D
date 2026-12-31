@@ -248,6 +248,11 @@ pub struct Contact {
     pub gstin: String,
     #[serde(default)]
     pub state_code: String,
+    /// Town and PIN code, for the e-invoice and e-way bill portals.
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub pin: String,
 }
 
 /// Everything needed to print a final bill. Built only from the stored document.
@@ -282,6 +287,12 @@ pub struct PrintBill {
     /// Still to pay when this was read. The only number here that changes after the bill is final.
     pub left: Paise,
     pub cancelled: bool,
+    /// Number on the supplier's paper, vehicle, delivery address: word key and value.
+    pub details: Vec<(String, String)>,
+    /// From the e-invoice portal. Empty when the bill has none.
+    pub irn: Vec<(String, String)>,
+    /// Text of the signed QR code, exactly as the portal gave it.
+    pub signed_qr: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -391,6 +402,8 @@ pub struct PrintLine {
     pub rate_bp: i64,
     pub taxable: Paise,
     pub total: Paise,
+    /// Batch, expiry, price on the pack, serial numbers: word key and value.
+    pub details: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

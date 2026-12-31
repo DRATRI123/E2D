@@ -102,6 +102,11 @@ ALTER TABLE parties ADD COLUMN credit_limit_paise INTEGER CHECK (credit_limit_pa
 ALTER TABLE parties ADD COLUMN price_list_id TEXT REFERENCES price_lists(id);
 -- Drug licence number of a medicine supplier or trade customer.
 ALTER TABLE parties ADD COLUMN licence_no TEXT NOT NULL DEFAULT '';
+-- The e-invoice and e-way bill portals ask for town and PIN code apart from the address.
+ALTER TABLE parties ADD COLUMN city TEXT NOT NULL DEFAULT '';
+ALTER TABLE parties ADD COLUMN pin TEXT NOT NULL DEFAULT '';
+ALTER TABLE branches ADD COLUMN city TEXT NOT NULL DEFAULT '';
+ALTER TABLE branches ADD COLUMN pin TEXT NOT NULL DEFAULT '';
 
 -- ---------------------------------------------------------------- stock
 CREATE TABLE batches (
@@ -225,6 +230,8 @@ CREATE TABLE item_batches (
   expires_on TEXT,
   mrp_paise INTEGER,
   qty_e3 INTEGER NOT NULL CHECK (qty_e3 > 0),
+  -- Manufacturer as it was on that day: medicine bills must name it.
+  maker TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (item_id, batch_id)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX item_batches_batch ON item_batches (batch_id);
@@ -244,6 +251,7 @@ CREATE TABLE receipt_faults (
 -- Vehicle and distance may be added after the bill is final. They change neither money nor stock.
 CREATE TABLE transport_details (
   document_id TEXT PRIMARY KEY REFERENCES documents(id),
+  purpose TEXT NOT NULL DEFAULT 'supply',
   mode TEXT NOT NULL DEFAULT '',
   transporter_id TEXT NOT NULL DEFAULT '',
   transporter_name TEXT NOT NULL DEFAULT '',
@@ -251,6 +259,8 @@ CREATE TABLE transport_details (
   transport_doc_date TEXT,
   vehicle_no TEXT NOT NULL DEFAULT '',
   distance_km INTEGER NOT NULL DEFAULT 0 CHECK (distance_km BETWEEN 0 AND 4000),
+  -- Name, address, town, PIN and state when the goods go somewhere else than to the buyer.
+  ship_json TEXT CHECK (json_valid(ship_json)),
   updated_ms INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 -- Numbers from the government portals, typed in by the user. Text: their length may change.
@@ -265,6 +275,19 @@ CREATE TABLE government_numbers (
   cancelled_ms INTEGER,
   updated_ms INTEGER NOT NULL,
   PRIMARY KEY (document_id, kind, number)
+) STRICT, WITHOUT ROWID;
+-- Returns: when a file was made, and the number the portal gave. Filed only with that number.
+CREATE TABLE gst_returns (
+  gst_registration_id TEXT NOT NULL REFERENCES gst_registrations(id),
+  form TEXT NOT NULL CHECK (form IN ('gstr1','gstr3b')),
+  period_from TEXT NOT NULL,
+  period_to TEXT NOT NULL,
+  file_made_ms INTEGER,
+  ack_number TEXT NOT NULL DEFAULT '',
+  filed_on TEXT,
+  updated_ms INTEGER NOT NULL,
+  PRIMARY KEY (gst_registration_id, form, period_from, period_to),
+  CHECK ((ack_number = '') = (filed_on IS NULL))
 ) STRICT, WITHOUT ROWID;
 
 -- ---------------------------------------------------------------- money

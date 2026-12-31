@@ -876,7 +876,7 @@ fn reports_agree(x: &Shop, parties: &[String]) {
     let ledger = |codes: &[&str]| -codes.iter().map(|c| account(&raw, c)).sum::<i64>();
     // Reports about other subjects are empty here, but they must run.
     for r in report_list() {
-        let may_be_empty = !["sales", "gst"].contains(&r.group);
+        let may_be_empty = !["sales", "gst"].contains(&r.group) || r.key == "gst-inward";
         assert!(
             !get(r.key).rows.is_empty() || may_be_empty,
             "{} is empty",

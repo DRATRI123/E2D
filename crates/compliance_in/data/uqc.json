@@ -1,0 +1,11 @@
+{
+  "source": "GSTN unit quantity codes, as in the lists of the Returns Offline Tool and the e-way bill system",
+  "codes": ["BAG","BAL","BDL","BKL","BOU","BOX","BTL","BUN","CAN","CBM","CCM","CMS","CTN","DOZ","DRM","GGK","GMS","GRS","GYD","KGS","KLR","KME","LTR","MLT","MTR","MTS","NOS","OTH","PAC","PCS","PRS","QTL","ROL","SET","SQF","SQM","SQY","TBS","TGM","THD","TON","TUB","UGS","UNT","YDS"],
+  "words": {
+    "pc":"PCS","pcs":"PCS","piece":"PCS","pieces":"PCS","no":"NOS","nos":"NOS","number":"NOS","unit":"UNT","units":"UNT",
+    "kg":"KGS","kgs":"KGS","kilo":"KGS","g":"GMS","gm":"GMS","gms":"GMS","gram":"GMS","l":"LTR","ltr":"LTR","litre":"LTR","liter":"LTR","ml":"MLT",
+    "m":"MTR","mtr":"MTR","meter":"MTR","metre":"MTR","cm":"CMS","sqft":"SQF","sqm":"SQM","ft":"OTH","quintal":"QTL","ton":"TON","tonne":"MTS",
+    "tab":"TBS","tabs":"TBS","tablet":"TBS","tablets":"TBS","cap":"NOS","capsule":"NOS","strip":"PAC","pack":"PAC","pkt":"PAC","packet":"PAC","blister":"PAC",
+    "bottle":"BTL","btl":"BTL","jar":"BTL","vial":"BTL","tube":"TUB","box":"BOX","carton":"CTN","case":"CTN","dozen":"DOZ","dz":"DOZ","pair":"PRS","set":"SET","kit":"SET","roll":"ROL","bag":"BAG","sachet":"PAC","can":"CAN","tin":"CAN","bundle":"BDL"
+  }
+}
