@@ -272,7 +272,7 @@ fn header(c: &mut Canvas, b: &PrintBill, lang: Language) {
     }
     let kind = match b.doc_type {
         DocType::TaxInvoice => "tax-invoice",
-        DocType::BillOfSupply => "bill-of-supply",
+        _ => "bill-of-supply",
     };
     let mut ry = MARGIN + 14.0;
     c.right(

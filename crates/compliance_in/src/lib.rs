@@ -117,6 +117,47 @@ pub enum SupplyReason {
     NotRegistered,
     CompositionScheme,
     AllItemsExempt,
+    SezWithTax,
+    SezWithoutTax,
+    ExportWithTax,
+    ExportWithoutTax,
+}
+
+/// Special customers. Both are zero-rated: with IGST, or without tax under a letter of undertaking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Treatment {
+    #[default]
+    Normal,
+    Sez,
+    Export,
+}
+
+impl Treatment {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "normal" => Some(Self::Normal),
+            "sez" => Some(Self::Sez),
+            "export" => Some(Self::Export),
+            _ => None,
+        }
+    }
+}
+
+/// Code for a place of supply outside India.
+pub const OTHER_COUNTRY: &str = "96";
+
+/// Facts that decide tax type and document type.
+#[derive(Debug, Clone, Copy)]
+pub struct Sale<'a> {
+    pub registration: Registration,
+    pub seller_state: Option<&'a str>,
+    /// State of the customer, or the place of supply chosen by the user.
+    pub buyer_state: Option<&'a str>,
+    pub all_exempt: bool,
+    pub treatment: Treatment,
+    /// For SEZ and export: charge IGST instead of using the letter of undertaking.
+    pub with_tax: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,15 +175,23 @@ pub enum DecisionError {
     SellerStateMissing,
     #[error("a composition business cannot sell to another state")]
     CompositionInterState,
+    #[error("a composition business cannot sell to an SEZ or export")]
+    CompositionZeroRated,
 }
 
 /// Chooses the tax type and document type for a sale of goods.
-pub fn decide(
-    registration: Registration,
-    seller_state: Option<&str>,
-    buyer_state: Option<&str>,
-    all_exempt: bool,
-) -> Result<Decision, DecisionError> {
+pub fn decide(sale: Sale) -> Result<Decision, DecisionError> {
+    let Sale {
+        registration,
+        seller_state,
+        buyer_state,
+        all_exempt,
+        treatment,
+        ..
+    } = sale;
+    if treatment != Treatment::Normal && registration != Registration::Unregistered {
+        return zero_rated(sale);
+    }
     let other_state = matches!((seller_state, buyer_state), (Some(s), Some(b)) if s != b);
     let place = buyer_state.or(seller_state).map(String::from);
     let untaxed = |reason| Decision {
@@ -178,6 +227,31 @@ pub fn decide(
     })
 }
 
+/// Supplies to an SEZ and exports always count as sales to another state.
+fn zero_rated(s: Sale) -> Result<Decision, DecisionError> {
+    if s.registration == Registration::Composition {
+        return Err(DecisionError::CompositionZeroRated);
+    }
+    let export = s.treatment == Treatment::Export;
+    let place = if export {
+        Some(OTHER_COUNTRY)
+    } else {
+        s.buyer_state.or(s.seller_state)
+    };
+    let (supply, reason) = match (export, s.with_tax) {
+        (false, true) => (Supply::InterState, SupplyReason::SezWithTax),
+        (false, false) => (Supply::Untaxed, SupplyReason::SezWithoutTax),
+        (true, true) => (Supply::InterState, SupplyReason::ExportWithTax),
+        (true, false) => (Supply::Untaxed, SupplyReason::ExportWithoutTax),
+    };
+    Ok(Decision {
+        supply,
+        reason,
+        place_of_supply: place.map(String::from),
+        bill_of_supply: s.all_exempt,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,7 +282,16 @@ mod tests {
     #[test]
     fn tax_type_and_document_type() {
         use Registration::*;
-        let d = |r, s, b, e| decide(r, s, b, e).map(|d| (d.supply, d.reason, d.bill_of_supply));
+        let sale = |registration, seller_state, buyer_state, all_exempt| Sale {
+            registration,
+            seller_state,
+            buyer_state,
+            all_exempt,
+            treatment: Treatment::Normal,
+            with_tax: false,
+        };
+        let d =
+            |r, s, b, e| decide(sale(r, s, b, e)).map(|d| (d.supply, d.reason, d.bill_of_supply));
         let gj = Some("24");
         let mh = Some("27");
         assert_eq!(
@@ -243,5 +326,20 @@ mod tests {
             d(Unregistered, None, mh, false),
             Ok((Supply::Untaxed, SupplyReason::NotRegistered, true))
         );
+        // SEZ in the same state still gets IGST, or no tax under a letter of undertaking.
+        let mut z = sale(Regular, gj, gj, false);
+        z.treatment = Treatment::Sez;
+        let r = decide(z).unwrap();
+        assert_eq!(
+            (r.supply, r.reason),
+            (Supply::Untaxed, SupplyReason::SezWithoutTax)
+        );
+        assert!(!r.bill_of_supply);
+        z.with_tax = true;
+        assert_eq!(decide(z).unwrap().supply, Supply::InterState);
+        z.treatment = Treatment::Export;
+        assert_eq!(decide(z).unwrap().place_of_supply.as_deref(), Some("96"));
+        z.registration = Composition;
+        assert_eq!(decide(z), Err(DecisionError::CompositionZeroRated));
     }
 }

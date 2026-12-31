@@ -1,5 +1,4 @@
 #![allow(dead_code)]
-use bos_domain::*;
 use bos_storage_sqlite::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -135,13 +134,10 @@ impl Shop {
                     free_qty_e3: 0,
                     unit_price_e4: rupees * 10_000,
                     price_includes_tax: false,
-                    discount: Discount::None,
+                    ..Default::default()
                 })
                 .collect(),
-            discount: Discount::None,
-            notes: String::new(),
-            oversell_reason: None,
-            payment: None,
+            ..Default::default()
         }
     }
 

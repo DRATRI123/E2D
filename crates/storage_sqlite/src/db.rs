@@ -13,10 +13,16 @@ pub trait Env: Send {
 /// Version of the event content, which is the JSON in the audit row.
 const EVENT_SCHEMA: i64 = 1;
 
-const MIGRATIONS: [(&str, &str); 1] = [(
-    "0001_core",
-    include_str!("../../../migrations/sqlite/0001_core.sql"),
-)];
+const MIGRATIONS: [(&str, &str); 2] = [
+    (
+        "0001_core",
+        include_str!("../../../migrations/sqlite/0001_core.sql"),
+    ),
+    (
+        "0002_daily_billing",
+        include_str!("../../../migrations/sqlite/0002_daily_billing.sql"),
+    ),
+];
 
 /// Who and where: stamped on every record.
 #[derive(Debug, Clone)]
@@ -61,6 +67,7 @@ impl Store {
         };
         store.load_tax_data()?;
         store.ctx = load_context(&store.conn)?;
+        store.update_chart()?;
         Ok(store)
     }
 

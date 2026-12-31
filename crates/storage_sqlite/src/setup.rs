@@ -1,7 +1,7 @@
 use crate::db::{Action, Change, Context, rows_json};
 use crate::{Error, Result, Store};
 use bos_compliance_in::{Registration, TAX_DATA, check_gstin, state};
-use bos_ledger::CHART;
+use bos_ledger::{CHART, EXPENSE_HEADS};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 
@@ -16,6 +16,18 @@ pub struct BusinessInput {
     pub registration: String,
     pub gstin: String,
     pub state_code: Option<String>,
+    /// Number of the letter of undertaking, for export and SEZ bills without tax.
+    pub lut: String,
+}
+
+/// A place of business with its own GST registration, numbers and stock.
+#[derive(Debug, Clone)]
+pub struct BranchRow {
+    pub id: String,
+    pub name: String,
+    pub registration: String,
+    pub gstin: String,
+    pub current: bool,
 }
 
 pub type Business = BusinessInput;
@@ -163,11 +175,11 @@ impl Store {
                         clean_lines(&b.address), c.phone, a.now],
             )?;
             t.execute(
-                "INSERT INTO gst_registrations VALUES (?1,?2,?3,?4,?5,?6)",
-                params![ctx.registration, ctx.org, c.registration.as_str(), c.gstin, c.state, a.now],
+                "INSERT INTO gst_registrations VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                params![ctx.registration, ctx.org, c.registration.as_str(), c.gstin, c.state, a.now, clean(&b.lut)],
             )?;
             t.execute(
-                "INSERT INTO branches VALUES (?1,?2,?3,'Main')",
+                "INSERT INTO branches (id,org_id,gst_registration_id,name) VALUES (?1,?2,?3,'Main')",
                 params![ctx.branch, ctx.org, ctx.registration],
             )?;
             t.execute(
@@ -182,12 +194,7 @@ impl Store {
                 "INSERT INTO users VALUES (?1,?2,'Owner','owner')",
                 params![ctx.user, ctx.org],
             )?;
-            for (_, code, name, kind) in CHART {
-                t.execute(
-                    "INSERT INTO accounts VALUES (?1,?2,?3,?4,?5,1)",
-                    params![a.id(), ctx.org, code, name, kind.as_str()],
-                )?;
-            }
+            a.add_missing_accounts()?;
             t.execute("INSERT INTO local_settings VALUES ('device_id', ?1)", [&ctx.device])?;
             a.record("business.created", &ctx.org, Change { after: business_json(a)?, ..Default::default() })
         });
@@ -203,14 +210,20 @@ impl Store {
         self.action(|a| {
             let before = business_json(a)?;
             a.tx.execute(
-                "UPDATE organizations SET name=?2,name_alt=?3,business_type=?4,address=?5,phone=?6,updated_ms=?7
-                 WHERE id=?1",
-                params![a.ctx.org, clean(&b.name), clean(&b.name_alt), b.business_type,
-                        clean_lines(&b.address), c.phone, a.now],
+                "UPDATE organizations SET name=?2,name_alt=?3,business_type=?4,phone=?5,updated_ms=?6 WHERE id=?1",
+                params![a.ctx.org, clean(&b.name), clean(&b.name_alt), b.business_type, c.phone, a.now],
             )?;
+            // The first place keeps the address of the business; others have their own.
+            let main: String = a.tx.query_row("SELECT min(id) FROM branches", [], |r| r.get(0))?;
+            let (sql, id) = if main == a.ctx.branch {
+                ("UPDATE organizations SET address=?2 WHERE id=?1", &a.ctx.org)
+            } else {
+                ("UPDATE branches SET address=?2 WHERE id=?1", &a.ctx.branch)
+            };
+            a.tx.execute(sql, [id, &clean_lines(&b.address)])?;
             a.tx.execute(
-                "UPDATE gst_registrations SET registration_type=?2,gstin=?3,state_code=?4,updated_ms=?5 WHERE id=?1",
-                params![a.ctx.registration, c.registration.as_str(), c.gstin, c.state, a.now],
+                "UPDATE gst_registrations SET registration_type=?2,gstin=?3,state_code=?4,updated_ms=?5,lut=?6 WHERE id=?1",
+                params![a.ctx.registration, c.registration.as_str(), c.gstin, c.state, a.now, clean(&b.lut)],
             )?;
             a.record("business.updated", &a.ctx.org,
                 Change { before: Some(before), after: business_json(a)?, reason: "" })
@@ -222,6 +235,120 @@ impl Store {
             Some(c) => business(&self.conn, c).map(Some),
             None => Ok(None),
         }
+    }
+
+    pub(crate) fn registration_type(&self) -> Result<String> {
+        Ok(business(&self.conn, &self.context()?)?.registration)
+    }
+
+    pub fn branches(&self) -> Result<Vec<BranchRow>> {
+        let c = self.context()?;
+        let mut st = self.conn.prepare_cached(
+            "SELECT b.id,b.name,g.registration_type,g.gstin FROM branches b
+             JOIN gst_registrations g ON g.id=b.gst_registration_id WHERE b.org_id=?1 ORDER BY b.id",
+        )?;
+        let rows = st.query_map([&c.org], |r| {
+            let id: String = r.get(0)?;
+            Ok(BranchRow {
+                current: id == c.branch,
+                id,
+                name: r.get(1)?,
+                registration: r.get(2)?,
+                gstin: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Adds a place of business with another GSTIN. `b.name` is the name of the place.
+    pub fn add_branch(&mut self, b: &BusinessInput) -> Result<String> {
+        let c = check(b)?;
+        if c.gstin.is_empty() {
+            return Err(Error::Required("gstin"));
+        }
+        if self.branches()?.iter().any(|x| x.gstin == c.gstin) {
+            return Err(Error::GstinExists(c.gstin));
+        }
+        self.action(|a| {
+            let (branch, registration) = (a.id(), a.id());
+            a.tx.execute(
+                "INSERT INTO gst_registrations VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                params![
+                    registration,
+                    a.ctx.org,
+                    c.registration.as_str(),
+                    c.gstin,
+                    c.state,
+                    a.now,
+                    clean(&b.lut)
+                ],
+            )?;
+            a.tx.execute(
+                "INSERT INTO branches VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    branch,
+                    a.ctx.org,
+                    registration,
+                    clean(&b.name),
+                    clean_lines(&b.address)
+                ],
+            )?;
+            a.tx.execute(
+                "INSERT INTO warehouses VALUES (?1,?2,?3,?4)",
+                params![a.id(), a.ctx.org, branch, clean(&b.name)],
+            )?;
+            a.record(
+                "branch.created",
+                &branch,
+                Change {
+                    after: business_json(a)?,
+                    ..Default::default()
+                },
+            )?;
+            Ok(branch)
+        })
+    }
+
+    /// From now on this phone makes bills and moves stock for that place.
+    pub fn switch_branch(&mut self, id: &str) -> Result<()> {
+        self.action(|a| {
+            let n = a.tx.execute(
+                "UPDATE devices SET branch_id=?2 WHERE id=?1 AND EXISTS (SELECT 1 FROM branches WHERE id=?2 AND org_id=?3)",
+                params![a.ctx.device, id, a.ctx.org],
+            )?;
+            if n == 0 {
+                return Err(Error::NotFound("branch"));
+            }
+            let after = json!({ "devices": rows_json(&a.tx, "devices", "id", &a.ctx.device)? });
+            a.record("device.updated", &a.ctx.device, Change { after, ..Default::default() })
+        })?;
+        self.ctx = load_context(&self.conn)?;
+        Ok(())
+    }
+
+    /// Adds accounts that came with a newer version of the app.
+    pub(crate) fn update_chart(&mut self) -> Result<()> {
+        let Some(c) = &self.ctx else { return Ok(()) };
+        let have: i64 = self.conn.query_row(
+            "SELECT count(*) FROM accounts WHERE org_id=?1 AND is_system=1",
+            [&c.org],
+            |r| r.get(0),
+        )?;
+        if have as usize == CHART.len() + EXPENSE_HEADS.len() {
+            return Ok(());
+        }
+        self.action(|a| {
+            a.add_missing_accounts()?;
+            let after = json!({ "accounts": rows_json(&a.tx, "accounts", "org_id", &a.ctx.org)? });
+            a.record(
+                "account.updated",
+                &a.ctx.org,
+                Change {
+                    after,
+                    ..Default::default()
+                },
+            )
+        })
     }
 
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
@@ -300,6 +427,24 @@ impl Store {
     }
 }
 
+impl Action<'_> {
+    fn add_missing_accounts(&self) -> Result<()> {
+        let chart = CHART
+            .iter()
+            .map(|(_, code, name, kind)| (*code, *name, kind.as_str()));
+        let heads = EXPENSE_HEADS
+            .iter()
+            .map(|(code, name)| (*code, *name, "expense"));
+        for (code, name, kind) in chart.chain(heads) {
+            self.tx.execute(
+                "INSERT INTO accounts VALUES (?1,?2,?3,?4,?5,1) ON CONFLICT (org_id,code) DO NOTHING",
+                params![self.id(), self.ctx.org, code, name, kind],
+            )?;
+        }
+        Ok(())
+    }
+}
+
 /// Settings of the UI live apart from internal keys such as the PIN hash.
 fn ui_key(key: &str) -> String {
     format!("ui.{key}")
@@ -315,9 +460,11 @@ pub(crate) fn put_setting(conn: &Connection, key: &str, value: &str) -> Result<(
 
 pub(crate) fn business(conn: &Connection, c: &Context) -> Result<Business> {
     Ok(conn.query_row(
-        "SELECT o.name,o.name_alt,o.business_type,o.address,o.phone,g.registration_type,g.gstin,g.state_code
-         FROM organizations o JOIN gst_registrations g ON g.id=?2 WHERE o.id=?1",
-        [&c.org, &c.registration],
+        "SELECT o.name,o.name_alt,o.business_type,coalesce(nullif(b.address,''),o.address),o.phone,
+                g.registration_type,g.gstin,g.state_code,g.lut
+         FROM organizations o JOIN branches b ON b.id=?2 JOIN gst_registrations g ON g.id=b.gst_registration_id
+         WHERE o.id=?1",
+        [&c.org, &c.branch],
         |r| {
             Ok(Business {
                 name: r.get(0)?,
@@ -328,6 +475,7 @@ pub(crate) fn business(conn: &Connection, c: &Context) -> Result<Business> {
                 registration: r.get(5)?,
                 gstin: r.get(6)?,
                 state_code: r.get(7)?,
+                lut: r.get(8)?,
             })
         },
     )?)

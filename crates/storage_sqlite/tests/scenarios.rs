@@ -1,7 +1,7 @@
 //! Business scenarios from SPEC section 29 that belong to R1.
 mod common;
 use bos_compliance_in::SupplyReason;
-use bos_documents::{DocType, PaymentStatus};
+use bos_documents::{DocStatus, DocType};
 use bos_domain::*;
 use bos_storage_sqlite::*;
 use common::*;
@@ -84,7 +84,7 @@ fn scenario_2_part_payment_then_full() {
     let d = x.s.bill(&bill.id).unwrap();
     assert_eq!(
         (d.row.status, d.row.paid_paise, d.payments.len()),
-        (PaymentStatus::PartlyPaid, 4_000, 1)
+        (DocStatus::PartlyPaid, 4_000, 1)
     );
     assert_eq!(
         code(x.s.record_payment(&bill.id, &cash(&x.s, 66))),
@@ -95,7 +95,7 @@ fn scenario_2_part_payment_then_full() {
         ..cash(&x.s, 65)
     };
     x.s.record_payment(&bill.id, &upi).unwrap();
-    assert_eq!(x.s.bill(&bill.id).unwrap().row.status, PaymentStatus::Paid);
+    assert_eq!(x.s.bill(&bill.id).unwrap().row.status, DocStatus::Paid);
     assert_eq!(x.s.party(&c).unwrap().due_paise, 0);
     assert_eq!(
         (account(&x.raw(), "1000"), account(&x.raw(), "1020")),
@@ -116,9 +116,12 @@ fn scenario_5_cancel_keeps_number_and_reverses_everything() {
     let c = x.party("Meena", None);
     let bill = x.bill(Some(&c), &[(&p, 4, 100)]);
     x.s.finalize_bill(&bill).unwrap();
-    assert_eq!(code(x.s.cancel_bill(&bill.id, " ")), "required");
-    x.s.cancel_bill(&bill.id, "wrong customer").unwrap();
-    assert_eq!(code(x.s.cancel_bill(&bill.id, "again")), "bill_cancelled");
+    assert_eq!(code(x.s.cancel_bill(&bill.id, " ", None)), "required");
+    x.s.cancel_bill(&bill.id, "wrong customer", None).unwrap();
+    assert_eq!(
+        code(x.s.cancel_bill(&bill.id, "again", None)),
+        "bill_cancelled"
+    );
     assert_eq!(
         code(x.s.record_payment(&bill.id, &cash(&x.s, 1))),
         "bill_cancelled"
@@ -126,7 +129,7 @@ fn scenario_5_cancel_keeps_number_and_reverses_everything() {
     let d = x.s.bill(&bill.id).unwrap();
     assert_eq!(
         (d.row.status, d.row.number.as_str()),
-        (PaymentStatus::Cancelled, "A1/26-27/00001")
+        (DocStatus::Cancelled, "A1/26-27/00001")
     );
     assert_eq!((x.stock(&p), x.s.party(&c).unwrap().due_paise), (10, 0));
     let raw = x.raw();
@@ -141,11 +144,11 @@ fn scenario_5_cancel_keeps_number_and_reverses_everything() {
     );
 
     let mut paid = x.bill(None, &[(&p, 1, 100)]);
-    paid.payment = Some(cash(&x.s, 105));
+    paid.payments = vec![cash(&x.s, 105)];
     x.s.finalize_bill(&paid).unwrap();
     assert_eq!(
-        code(x.s.cancel_bill(&paid.id, "mistake")),
-        "bill_has_payments"
+        code(x.s.cancel_bill(&paid.id, "mistake", None)),
+        "refund_needed"
     );
 }
 
@@ -238,7 +241,7 @@ fn stock_cannot_go_negative_without_a_reason() {
     x.s.adjust_stock(&p, Qty::whole(5), "found in store room")
         .unwrap();
     assert_eq!(x.stock(&p), 4);
-    x.s.cancel_bill(&b.id, "returned").unwrap();
+    x.s.cancel_bill(&b.id, "returned", None).unwrap();
     assert_eq!(x.stock(&p), 7);
     x.assert_sound();
     assert_eq!(

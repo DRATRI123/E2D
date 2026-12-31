@@ -45,12 +45,15 @@ pub struct ProductRow {
     pub low_stock_e3: i64,
     pub stock_e3: i64,
     pub stock_value_paise: Paise,
+    /// Promised in open sales orders, but still on the shelf.
+    pub reserved_e3: i64,
 }
 
 pub(crate) const PRODUCT_COLUMNS: &str =
     "p.id,p.name,p.name_alt,p.barcode,p.hsn,p.unit,p.tax_category_code,p.track_stock,
      p.selling_price_e4,p.price_includes_tax,p.purchase_price_e4,p.mrp_paise,p.low_stock_e3,
-     coalesce(b.qty_e3,0),coalesce(b.value_paise,0)
+     coalesce(b.qty_e3,0),coalesce(b.value_paise,0),
+     (SELECT coalesce(sum(r.qty_e3),0) FROM reservations r WHERE r.product_id=p.id AND r.warehouse_id=?1)
      FROM products p LEFT JOIN stock_balances b ON b.product_id=p.id AND b.warehouse_id=?1";
 
 pub(crate) fn product_row(r: &Row) -> rusqlite::Result<ProductRow> {
@@ -70,6 +73,7 @@ pub(crate) fn product_row(r: &Row) -> rusqlite::Result<ProductRow> {
         low_stock_e3: r.get(12)?,
         stock_e3: r.get(13)?,
         stock_value_paise: r.get(14)?,
+        reserved_e3: r.get(15)?,
     })
 }
 
@@ -129,69 +133,7 @@ pub(crate) fn search_sql(query: &str, first_param: usize) -> (String, Vec<Value>
 impl Store {
     /// Creates the product, or updates it when the id already exists.
     pub fn save_product(&mut self, p: &ProductInput) -> Result<()> {
-        let name = clean(&p.name);
-        if name.is_empty() {
-            return Err(Error::Required("name"));
-        }
-        if !(4..=8).contains(&p.hsn.len()) && !p.hsn.is_empty()
-            || !p.hsn.bytes().all(|b| b.is_ascii_digit())
-        {
-            return Err(Error::Invalid("hsn"));
-        }
-        let price_ok = |v| (0..=MAX_PRICE).contains(&v);
-        if !price_ok(p.selling_price_e4) || !price_ok(p.purchase_price_e4) {
-            return Err(Error::Invalid("price"));
-        }
-        if p.mrp_paise.is_some_and(|m| m <= 0) {
-            return Err(Error::Invalid("mrp"));
-        }
-        if !(0..=MAX_QTY).contains(&p.opening_qty_e3) || !(0..=MAX_QTY).contains(&p.low_stock_e3) {
-            return Err(Error::Invalid("quantity"));
-        }
-        let alt = clean(&p.name_alt);
-        let barcode = p.barcode.trim().to_string();
-        self.action(|a| {
-            let (rate, _) = tax_rate(&a.tx, &p.tax_category, a.today)?;
-            if above_mrp(p.selling_price_e4, p.price_includes_tax, rate, p.mrp_paise) {
-                return Err(Error::AboveMrp(name.clone()));
-            }
-            if !barcode.is_empty()
-                && let Some(other) = a.tx.query_row(
-                    "SELECT name FROM products WHERE org_id=?1 AND barcode=?2 AND archived=0 AND id<>?3",
-                    [&a.ctx.org, &barcode, &p.id], |r| r.get(0)).optional()?
-            {
-                return Err(Error::BarcodeExists(other));
-            }
-            let before = rows_json(&a.tx, "products", "id", &p.id)?;
-            let is_new = before.as_array().is_none_or(|r| r.is_empty());
-            a.tx.execute(
-                "INSERT INTO products (id,org_id,name,name_alt,barcode,hsn,unit,tax_category_code,track_stock,
-                   selling_price_e4,price_includes_tax,purchase_price_e4,mrp_paise,low_stock_e3,
-                   search_text,search_key,created_ms,updated_ms)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?17)
-                 ON CONFLICT (id) DO UPDATE SET name=excluded.name,name_alt=excluded.name_alt,
-                   barcode=excluded.barcode,hsn=excluded.hsn,unit=excluded.unit,
-                   tax_category_code=excluded.tax_category_code,track_stock=excluded.track_stock,
-                   selling_price_e4=excluded.selling_price_e4,price_includes_tax=excluded.price_includes_tax,
-                   purchase_price_e4=excluded.purchase_price_e4,mrp_paise=excluded.mrp_paise,
-                   low_stock_e3=excluded.low_stock_e3,search_text=excluded.search_text,
-                   search_key=excluded.search_key,updated_ms=excluded.updated_ms",
-                params![p.id, a.ctx.org, name, alt, barcode, p.hsn, clean(&p.unit), p.tax_category,
-                        p.track_stock, p.selling_price_e4, p.price_includes_tax, p.purchase_price_e4,
-                        p.mrp_paise, p.low_stock_e3,
-                        format!("{name} {alt} {barcode}").to_lowercase(),
-                        search_key(&format!("{name} {alt}")), a.now],
-            )?;
-            let mut stock = json!([]);
-            if is_new && p.track_stock && p.opening_qty_e3 > 0 {
-                a.stock_in("opening", &p.id, Qty(p.opening_qty_e3), Price(p.purchase_price_e4),
-                           Account::OpeningEquity, "")?;
-                stock = rows_json(&a.tx, "inventory_movements", "product_id", &p.id)?;
-            }
-            let after = json!({ "products": rows_json(&a.tx, "products", "id", &p.id)?, "inventory_movements": stock });
-            let kind = if is_new { "product.created" } else { "product.updated" };
-            a.record(kind, &p.id, Change { before: (!is_new).then_some(before), after, reason: "" })
-        })
+        self.action(|a| a.put_product(p))
     }
 
     /// Hides the product from lists. Old bills keep it.
@@ -296,6 +238,102 @@ impl Store {
 }
 
 impl Action<'_> {
+    pub(crate) fn put_product(&self, p: &ProductInput) -> Result<()> {
+        let name = clean(&p.name);
+        if name.is_empty() {
+            return Err(Error::Required("name"));
+        }
+        if !(4..=8).contains(&p.hsn.len()) && !p.hsn.is_empty()
+            || !p.hsn.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(Error::Invalid("hsn"));
+        }
+        let price_ok = |v| (0..=MAX_PRICE).contains(&v);
+        if !price_ok(p.selling_price_e4) || !price_ok(p.purchase_price_e4) {
+            return Err(Error::Invalid("price"));
+        }
+        if p.mrp_paise.is_some_and(|m| m <= 0) {
+            return Err(Error::Invalid("mrp"));
+        }
+        if !(0..=MAX_QTY).contains(&p.opening_qty_e3) || !(0..=MAX_QTY).contains(&p.low_stock_e3) {
+            return Err(Error::Invalid("quantity"));
+        }
+        let alt = clean(&p.name_alt);
+        let barcode = p.barcode.trim().to_string();
+        let (rate, _) = tax_rate(&self.tx, &p.tax_category, self.today)?;
+        if above_mrp(p.selling_price_e4, p.price_includes_tax, rate, p.mrp_paise) {
+            return Err(Error::AboveMrp(name));
+        }
+        if !barcode.is_empty()
+            && let Some(other) = self.tx.query_row(
+                "SELECT name FROM products WHERE org_id=?1 AND barcode=?2 AND archived=0 AND id<>?3",
+                [&self.ctx.org, &barcode, &p.id], |r| r.get(0)).optional()?
+        {
+            return Err(Error::BarcodeExists(other));
+        }
+        let before = rows_json(&self.tx, "products", "id", &p.id)?;
+        let is_new = before.as_array().is_none_or(|r| r.is_empty());
+        self.tx.execute(
+            "INSERT INTO products (id,org_id,name,name_alt,barcode,hsn,unit,tax_category_code,track_stock,
+               selling_price_e4,price_includes_tax,purchase_price_e4,mrp_paise,low_stock_e3,
+               search_text,search_key,created_ms,updated_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?17)
+             ON CONFLICT (id) DO UPDATE SET name=excluded.name,name_alt=excluded.name_alt,
+               barcode=excluded.barcode,hsn=excluded.hsn,unit=excluded.unit,
+               tax_category_code=excluded.tax_category_code,track_stock=excluded.track_stock,
+               selling_price_e4=excluded.selling_price_e4,price_includes_tax=excluded.price_includes_tax,
+               purchase_price_e4=excluded.purchase_price_e4,mrp_paise=excluded.mrp_paise,
+               low_stock_e3=excluded.low_stock_e3,search_text=excluded.search_text,
+               search_key=excluded.search_key,updated_ms=excluded.updated_ms",
+            params![p.id, self.ctx.org, name, alt, barcode, p.hsn, clean(&p.unit), p.tax_category,
+                    p.track_stock, p.selling_price_e4, p.price_includes_tax, p.purchase_price_e4,
+                    p.mrp_paise, p.low_stock_e3,
+                    format!("{name} {alt} {barcode}").to_lowercase(),
+                    search_key(&format!("{name} {alt}")), self.now],
+        )?;
+        // A change of "track stock" also changes what open orders reserve.
+        let mut st = self.tx.prepare(
+            "SELECT i.id FROM document_items i JOIN documents d ON d.id=i.document_id
+             WHERE i.product_id=?1 AND d.doc_type='sales_order'",
+        )?;
+        let was = before[0]["track_stock"].as_i64();
+        if was.is_some_and(|t| (t == 1) != p.track_stock) {
+            let items = st
+                .query_map([&p.id], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for i in &items {
+                self.sync_reservation(i)?;
+            }
+        }
+        let mut stock = json!([]);
+        if is_new && p.track_stock && p.opening_qty_e3 > 0 {
+            self.stock_in(
+                "opening",
+                &p.id,
+                Qty(p.opening_qty_e3),
+                Price(p.purchase_price_e4),
+                Account::OpeningEquity,
+                "",
+            )?;
+            stock = rows_json(&self.tx, "inventory_movements", "product_id", &p.id)?;
+        }
+        let after = json!({ "products": rows_json(&self.tx, "products", "id", &p.id)?, "inventory_movements": stock });
+        let kind = if is_new {
+            "product.created"
+        } else {
+            "product.updated"
+        };
+        self.record(
+            kind,
+            &p.id,
+            Change {
+                before: (!is_new).then_some(before),
+                after,
+                reason: "",
+            },
+        )
+    }
+
     fn stock_in(
         &self,
         kind: &str,

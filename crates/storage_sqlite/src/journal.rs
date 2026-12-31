@@ -1,4 +1,5 @@
 use crate::{Result, db::Action};
+use bos_domain::Date;
 use bos_ledger::{Account, Journal};
 use rusqlite::params;
 
@@ -13,6 +14,10 @@ pub(crate) struct Source<'a> {
 impl Action<'_> {
     /// Writes and posts a balanced journal. Does nothing for an empty one.
     pub fn post(&self, journal: &Journal, source: Source) -> Result<()> {
+        self.post_on(journal, source, self.today)
+    }
+
+    pub fn post_on(&self, journal: &Journal, source: Source, date: Date) -> Result<()> {
         if journal.is_empty() {
             return Ok(());
         }
@@ -21,21 +26,20 @@ impl Action<'_> {
             "INSERT INTO journal_entries (id,org_id,entry_date,source_type,source_id,reverses_id,created_ms)
              VALUES (?1,?2,?3,?4,?5,?6,?7)",
         )?
-        .execute(params![id, self.ctx.org, self.today.to_string(), source.kind, source.id,
+        .execute(params![id, self.ctx.org, date.to_string(), source.kind, source.id,
                          source.reverses, self.now])?;
         let mut st = self.tx.prepare_cached(
             "INSERT INTO journal_lines VALUES (?1,?2,(SELECT id FROM accounts WHERE org_id=?3 AND code=?4),?5,?6,?7)",
         )?;
         for (i, l) in journal.lines().iter().enumerate() {
-            let party = (l.account == Account::Receivable)
-                .then_some(source.party)
-                .flatten();
+            let of_customer = [Account::Receivable.code(), Account::CustomerAdvances.code()]
+                .contains(&l.code.as_ref());
             st.execute(params![
                 id,
                 i as i64 + 1,
                 self.ctx.org,
-                l.account.code(),
-                party,
+                l.code,
+                source.party.filter(|_| of_customer),
                 l.debit,
                 l.credit
             ])?;

@@ -25,6 +25,7 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["cache", 
 argon2 = "0.6.0"
 uniffi = "0.33.0"
 getrandom = "0.4"
+sha2 = "0.11.3"
 krilla = { version = "0.8.2", default-features = false }
 rustybuzz = "0.20.1"
 

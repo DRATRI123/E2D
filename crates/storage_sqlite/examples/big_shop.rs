@@ -3,6 +3,7 @@
 mod common;
 
 use bos_render::{Language, bill_pdf};
+use bos_storage_sqlite::BillFilter;
 use common::*;
 use std::hint::black_box;
 use std::time::Instant;
@@ -58,7 +59,7 @@ fn main() {
             .collect();
         let mut b = x.bill(Some(&parties[i % 20_000]), &lines);
         if i % 3 > 0 {
-            b.payment = Some(cash(&x.s, 100));
+            b.payments = vec![cash(&x.s, 100)];
         }
         x.s.finalize_bill(&b).unwrap();
     }
@@ -85,7 +86,9 @@ fn main() {
         x.s.parties(&format!("ramesh {}", i * 1111), None, 50)
             .unwrap()
     });
-    measure("Newest 50 bills", |_| x.s.bills(None, None, 50).unwrap());
+    measure("Newest 50 bills", |_| {
+        x.s.bills(&BillFilter::default(), None, 50).unwrap()
+    });
     let mut last = String::new();
     measure("Finalize a 20-line bill", |_| {
         let b = x.bill(Some(&parties[5]), &twenty);

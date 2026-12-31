@@ -22,6 +22,8 @@ pub enum Error {
     Invalid(&'static str),
     #[error("phone number is already used by {0}")]
     PhoneExists(String),
+    #[error("GSTIN is already used by {0}")]
+    GstinExists(String),
     #[error("barcode is already used by {0}")]
     BarcodeExists(String),
     #[error("price of {0} is above its MRP")]
@@ -36,8 +38,26 @@ pub enum Error {
     PaymentTooLarge,
     #[error("the bill is cancelled")]
     BillCancelled,
-    #[error("the bill has payments, so it cannot be cancelled")]
-    BillHasPayments,
+    #[error("give the money back: this bill has no customer to keep it for")]
+    RefundNeeded,
+    #[error("cancel {0} first")]
+    HasFollower(String),
+    #[error("{0} is not open any more")]
+    NotOpen(String),
+    #[error("only {left} of {name} is left")]
+    MoreThanLeft { name: String, left: String },
+    #[error("the payment is already cancelled")]
+    PaymentCancelled,
+    #[error("part of this money was given back; cancel the refund first")]
+    PaymentRefunded,
+    #[error("the opening balance is already used")]
+    OpeningUsed,
+    #[error("card numbers must not be stored")]
+    CardNumber,
+    #[error("this belongs to another branch")]
+    OtherBranch,
+    #[error("the picture is too large")]
+    PictureTooLarge,
     #[error("wrong PIN; wait {wait_seconds} seconds")]
     WrongPin { wait_seconds: i64 },
     #[error(transparent)]
@@ -73,6 +93,7 @@ impl Error {
             Self::Required(w) => ("required", w.to_string()),
             Self::Invalid(w) => ("invalid", w.to_string()),
             Self::PhoneExists(n) => ("phone_exists", n.clone()),
+            Self::GstinExists(n) => ("gstin_exists", n.clone()),
             Self::BarcodeExists(n) => ("barcode_exists", n.clone()),
             Self::AboveMrp(n) => ("above_mrp", n.clone()),
             Self::NoTaxRate { .. } => ("no_tax_rate", none()),
@@ -82,7 +103,16 @@ impl Error {
             Self::DateBeforeLastBill(d) => ("date_before_last_bill", d.indian()),
             Self::PaymentTooLarge => ("payment_too_large", none()),
             Self::BillCancelled => ("bill_cancelled", none()),
-            Self::BillHasPayments => ("bill_has_payments", none()),
+            Self::RefundNeeded => ("refund_needed", none()),
+            Self::HasFollower(n) => ("has_follower", n.clone()),
+            Self::NotOpen(n) => ("not_open", n.clone()),
+            Self::MoreThanLeft { name, left } => ("more_than_left", format!("{name}: {left}")),
+            Self::PaymentCancelled => ("payment_cancelled", none()),
+            Self::PaymentRefunded => ("payment_refunded", none()),
+            Self::OpeningUsed => ("opening_used", none()),
+            Self::CardNumber => ("card_number", none()),
+            Self::OtherBranch => ("other_branch", none()),
+            Self::PictureTooLarge => ("picture_too_large", none()),
             Self::WrongPin { wait_seconds } => ("wrong_pin", wait_seconds.to_string()),
             Self::Calc(e) => match e {
                 CalcError::Empty => ("bill_empty", none()),
@@ -99,6 +129,9 @@ impl Error {
             Self::Decision(DecisionError::SellerStateMissing) => ("seller_state_missing", none()),
             Self::Decision(DecisionError::CompositionInterState) => {
                 ("composition_inter_state", none())
+            }
+            Self::Decision(DecisionError::CompositionZeroRated) => {
+                ("composition_zero_rated", none())
             }
             Self::Pin(PinError::BadPin) => ("bad_pin", none()),
             Self::Io(_) => ("storage_full_or_blocked", none()),

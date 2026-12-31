@@ -6,7 +6,7 @@ use common::*;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
-const TABLES: [&str; 12] = [
+const TABLES: [&str; 13] = [
     "number_series",
     "documents",
     "document_items",
@@ -16,7 +16,8 @@ const TABLES: [&str; 12] = [
     "journal_lines",
     "account_balances",
     "payments",
-    "payment_allocations",
+    "payment_status",
+    "settlements",
     "audit_logs",
     "sync_outbox",
 ];
@@ -26,7 +27,7 @@ fn database_refuses_to_change_posted_records() {
     let mut x = shop("regular");
     let p = x.product("Neem", 50, 30, 5, "GST5");
     let mut b = x.bill(None, &[(&p, 1, 50)]);
-    b.payment = Some(cash(&x.s, 50));
+    b.payments = vec![cash(&x.s, 50)];
     x.s.finalize_bill(&b).unwrap();
     let c = x.raw();
     for sql in [
@@ -44,8 +45,8 @@ fn database_refuses_to_change_posted_records() {
         "DELETE FROM journal_lines",
         "UPDATE payments SET amount_paise=1",
         "DELETE FROM payments",
-        "UPDATE payment_allocations SET amount_paise=1",
-        "DELETE FROM payment_allocations",
+        "UPDATE settlements SET amount_paise=1",
+        "DELETE FROM settlements",
         "UPDATE audit_logs SET reason='x'",
         "DELETE FROM audit_logs",
         "INSERT INTO journal_lines SELECT entry_id,99,account_id,NULL,5,0 FROM journal_lines LIMIT 1",
@@ -78,7 +79,7 @@ fn a_failure_at_any_step_saves_nothing() {
         ))
         .unwrap();
         let mut b = x.bill(Some(&c), &[(&p, 1, 50)]);
-        b.payment = Some(cash(&x.s, 10));
+        b.payments = vec![cash(&x.s, 10)];
         let e = x.s.finalize_bill(&b).unwrap_err().to_string();
         assert!(e.contains("boom"), "{table}: {e}");
         raw.execute_batch("DROP TRIGGER boom_i").unwrap();
@@ -91,7 +92,6 @@ fn a_failure_at_any_step_saves_nothing() {
         x.assert_sound();
         // The same bill can be saved once the problem is gone, and gets the next number.
         x.s.finalize_bill(&b).unwrap();
-        x.s.cancel_bill(&b.id, "test").unwrap_err();
         x.s.adjust_stock(&p, Qty::whole(1), "refill").unwrap();
         x.s.record_payment(
             &b.id,
@@ -106,7 +106,7 @@ fn a_failure_at_any_step_saves_nothing() {
     }
     let gaps: i64 = raw
         .query_row(
-            "SELECT max(last_number)-(SELECT count(*) FROM documents) FROM number_series",
+            "SELECT max(last_number)-(SELECT count(*) FROM documents) FROM number_series WHERE doc_type='tax_invoice'",
             [],
             |r| r.get(0),
         )
@@ -275,7 +275,7 @@ fn scenario_12_ten_thousand_random_actions() {
             }
             7 if !open_bills.is_empty() => {
                 let id = open_bills.swap_remove(r(open_bills.len() as i64) as usize);
-                x.s.cancel_bill(&id, "random")
+                x.s.cancel_bill(&id, "random", None)
             }
             _ => {
                 x.s.adjust_stock(&products[r(12) as usize], Qty(r(30_000) - 5_000), "count")
@@ -310,7 +310,7 @@ fn check_my_data_finds_damage() {
     let mut x = shop("regular");
     let p = x.product("Neem", 50, 30, 5, "GST5");
     let mut b = x.bill(None, &[(&p, 1, 50)]);
-    b.payment = Some(cash(&x.s, 50));
+    b.payments = vec![cash(&x.s, 50)];
     x.s.finalize_bill(&b).unwrap();
     assert_eq!(x.s.check_data().unwrap(), []);
     for (damage, repair) in [

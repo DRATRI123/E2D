@@ -1,9 +1,9 @@
 use crate::catalog::search_sql;
-use crate::db::{Change, rows_json};
+use crate::db::{Action, Change, rows_json};
 use crate::setup::{clean, clean_lines, clean_phone, gstin_and_state};
 use crate::{Error, Result, Store};
+use bos_compliance_in::Treatment;
 use bos_domain::{Paise, search::search_key};
-use bos_ledger::Account;
 use rusqlite::{OptionalExtension, Row, params, types::Value};
 use serde_json::json;
 
@@ -16,6 +16,10 @@ pub struct PartyInput {
     pub gstin: String,
     pub state_code: Option<String>,
     pub address: String,
+    /// normal, sez or export. Empty means normal.
+    pub gst_treatment: String,
+    /// Days this customer has to pay. None uses the setting of the business.
+    pub credit_days: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -23,11 +27,16 @@ pub struct PartyRow {
     pub party: PartyInput,
     /// Money this customer still has to pay, from the ledger.
     pub due_paise: Paise,
+    /// Advances and open credit notes.
+    pub advance_paise: Paise,
 }
 
-const PARTY_COLUMNS: &str = "p.id,p.name,p.name_alt,p.phone,p.gstin,p.state_code,p.address,
+const PARTY_COLUMNS: &str = "p.id,p.name,p.name_alt,p.phone,p.gstin,p.state_code,p.address,p.gst_treatment,
+    p.credit_days,
     (SELECT coalesce(sum(l.debit_paise-l.credit_paise),0) FROM journal_lines l
-     WHERE l.party_id=p.id AND l.account_id=(SELECT id FROM accounts WHERE org_id=?1 AND code=?2))
+     WHERE l.party_id=p.id AND l.account_id=(SELECT id FROM accounts WHERE org_id=?1 AND code='1100')),
+    (SELECT coalesce(sum(l.credit_paise-l.debit_paise),0) FROM journal_lines l
+     WHERE l.party_id=p.id AND l.account_id=(SELECT id FROM accounts WHERE org_id=?1 AND code='2000'))
     FROM parties p";
 
 fn party_row(r: &Row) -> rusqlite::Result<PartyRow> {
@@ -40,54 +49,26 @@ fn party_row(r: &Row) -> rusqlite::Result<PartyRow> {
             gstin: r.get(4)?,
             state_code: r.get(5)?,
             address: r.get(6)?,
+            gst_treatment: r.get(7)?,
+            credit_days: r.get(8)?,
         },
-        due_paise: r.get(7)?,
+        due_paise: r.get(9)?,
+        advance_paise: r.get(10)?,
     })
 }
 
 impl Store {
     pub fn save_party(&mut self, p: &PartyInput) -> Result<()> {
-        let name = clean(&p.name);
-        if name.is_empty() {
-            return Err(Error::Required("name"));
-        }
-        let alt = clean(&p.name_alt);
-        let phone = clean_phone(&p.phone)?;
-        let (gstin, state) = gstin_and_state(&p.gstin, p.state_code.as_deref())?;
-        self.action(|a| {
-            if !phone.is_empty()
-                && let Some(other) = a.tx.query_row(
-                    "SELECT name FROM parties WHERE org_id=?1 AND phone=?2 AND archived=0 AND id<>?3",
-                    [&a.ctx.org, &phone, &p.id], |r| r.get(0)).optional()?
-            {
-                return Err(Error::PhoneExists(other));
-            }
-            let before = rows_json(&a.tx, "parties", "id", &p.id)?;
-            let is_new = before.as_array().is_none_or(|r| r.is_empty());
-            a.tx.execute(
-                "INSERT INTO parties (id,org_id,name,name_alt,phone,gstin,state_code,address,search_text,
-                   search_key,created_ms,updated_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11)
-                 ON CONFLICT (id) DO UPDATE SET name=excluded.name,name_alt=excluded.name_alt,
-                   phone=excluded.phone,gstin=excluded.gstin,state_code=excluded.state_code,
-                   address=excluded.address,search_text=excluded.search_text,
-                   search_key=excluded.search_key,updated_ms=excluded.updated_ms",
-                params![p.id, a.ctx.org, name, alt, phone, gstin, state, clean_lines(&p.address),
-                        format!("{name} {alt} {phone} {gstin}").to_lowercase(),
-                        search_key(&format!("{name} {alt}")), a.now],
-            )?;
-            let after = json!({ "parties": rows_json(&a.tx, "parties", "id", &p.id)? });
-            let kind = if is_new { "party.created" } else { "party.updated" };
-            a.record(kind, &p.id, Change { before: (!is_new).then_some(before), after, reason: "" })
-        })
+        self.action(|a| a.put_party(p))
     }
 
     pub fn party(&self, id: &str) -> Result<PartyRow> {
         let c = self.context()?;
         self.conn
             .prepare_cached(&format!(
-                "SELECT {PARTY_COLUMNS} WHERE p.org_id=?1 AND p.id=?3"
+                "SELECT {PARTY_COLUMNS} WHERE p.org_id=?1 AND p.id=?2"
             ))?
-            .query_row([&c.org, Account::Receivable.code(), id], party_row)
+            .query_row([&c.org, id], party_row)
             .optional()?
             .ok_or(Error::NotFound("party"))
     }
@@ -100,15 +81,14 @@ impl Store {
     ) -> Result<Vec<PartyRow>> {
         let c = self.context()?;
         let (name, id) = after.unwrap_or_default();
-        let (cond, extra) = search_sql(query, 6);
+        let (cond, extra) = search_sql(query, 5);
         let sql = format!(
             "SELECT {PARTY_COLUMNS} WHERE p.org_id=?1 AND p.archived=0
-             AND (p.name COLLATE NOCASE, p.id) > (?3, ?4){cond}
-             ORDER BY p.name COLLATE NOCASE, p.id LIMIT ?5"
+             AND (p.name COLLATE NOCASE, p.id) > (?2, ?3){cond}
+             ORDER BY p.name COLLATE NOCASE, p.id LIMIT ?4"
         );
         let mut values: Vec<Value> = vec![
             c.org.into(),
-            Account::Receivable.code().to_string().into(),
             name.to_string().into(),
             id.to_string().into(),
             (limit as i64).into(),
@@ -117,5 +97,78 @@ impl Store {
         let mut st = self.conn.prepare_cached(&sql)?;
         let rows = st.query_map(rusqlite::params_from_iter(values), party_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+impl Action<'_> {
+    pub(crate) fn put_party(&self, p: &PartyInput) -> Result<()> {
+        let name = clean(&p.name);
+        if name.is_empty() {
+            return Err(Error::Required("name"));
+        }
+        let alt = clean(&p.name_alt);
+        let phone = clean_phone(&p.phone)?;
+        let (gstin, state) = gstin_and_state(&p.gstin, p.state_code.as_deref())?;
+        let treatment = if p.gst_treatment.is_empty() {
+            "normal"
+        } else {
+            &p.gst_treatment
+        };
+        if Treatment::parse(treatment).is_none() {
+            return Err(Error::Invalid("customer_type"));
+        }
+        if p.credit_days.is_some_and(|d| !(0..=3650).contains(&d)) {
+            return Err(Error::Invalid("due_days"));
+        }
+        let taken = |column: &str, value: &str| -> Result<Option<String>> {
+            let sql = format!(
+                "SELECT name FROM parties WHERE org_id=?1 AND {column}=?2 AND archived=0 AND id<>?3"
+            );
+            Ok(self
+                .tx
+                .query_row(&sql, [&self.ctx.org, value, &p.id], |r| r.get(0))
+                .optional()?)
+        };
+        if !phone.is_empty()
+            && let Some(other) = taken("phone", &phone)?
+        {
+            return Err(Error::PhoneExists(other));
+        }
+        let before = rows_json(&self.tx, "parties", "id", &p.id)?;
+        let is_new = before.as_array().is_none_or(|r| r.is_empty());
+        // R1 allowed two customers with one GSTIN. Those can still be edited.
+        if !gstin.is_empty()
+            && before[0]["gstin"] != gstin.as_str()
+            && let Some(other) = taken("gstin", &gstin)?
+        {
+            return Err(Error::GstinExists(other));
+        }
+        self.tx.execute(
+            "INSERT INTO parties (id,org_id,name,name_alt,phone,gstin,state_code,address,search_text,
+               search_key,created_ms,updated_ms,gst_treatment,credit_days)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11,?12,?13)
+             ON CONFLICT (id) DO UPDATE SET name=excluded.name,name_alt=excluded.name_alt,
+               phone=excluded.phone,gstin=excluded.gstin,state_code=excluded.state_code,
+               address=excluded.address,search_text=excluded.search_text,search_key=excluded.search_key,
+               updated_ms=excluded.updated_ms,gst_treatment=excluded.gst_treatment,credit_days=excluded.credit_days",
+            params![p.id, self.ctx.org, name, alt, phone, gstin, state, clean_lines(&p.address),
+                    format!("{name} {alt} {phone} {gstin}").to_lowercase(),
+                    search_key(&format!("{name} {alt}")), self.now, treatment, p.credit_days],
+        )?;
+        let after = json!({ "parties": rows_json(&self.tx, "parties", "id", &p.id)? });
+        let kind = if is_new {
+            "party.created"
+        } else {
+            "party.updated"
+        };
+        self.record(
+            kind,
+            &p.id,
+            Change {
+                before: (!is_new).then_some(before),
+                after,
+                reason: "",
+            },
+        )
     }
 }

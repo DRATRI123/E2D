@@ -23,7 +23,7 @@ pub struct Problem {
 }
 
 /// Each query returns the records that break one rule.
-const CHECKS: [(&str, &str); 8] = [
+const CHECKS: [(&str, &str); 13] = [
     ("journal_unbalanced",
      "SELECT e.id FROM journal_entries e LEFT JOIN journal_lines l ON l.entry_id=e.id GROUP BY e.id
       HAVING e.posted=0 OR coalesce(sum(l.debit_paise),0)<>coalesce(sum(l.credit_paise),0) OR count(l.line_no)<2"),
@@ -44,24 +44,73 @@ const CHECKS: [(&str, &str); 8] = [
     ("customer_dues_not_equal_ledger",
      "SELECT k FROM (
         SELECT coalesce(d.party_id,'walk-in') k, d.payable_paise-s.paid_paise v
-          FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL
+          FROM documents d JOIN document_status s ON s.document_id=d.id
+          WHERE s.cancelled_ms IS NULL AND d.doc_type IN ('tax_invoice','bill_of_supply','sales_debit_note','opening_due')
         UNION ALL
         SELECT coalesce(l.party_id,'walk-in'), l.credit_paise-l.debit_paise
           FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1100')
       GROUP BY k HAVING sum(v)<>0"),
+    ("customer_advances_not_equal_ledger",
+     "SELECT k FROM (
+        SELECT coalesce(d.party_id,'walk-in') k, d.payable_paise-s.paid_paise v
+          FROM documents d JOIN document_status s ON s.document_id=d.id
+          WHERE s.cancelled_ms IS NULL AND d.doc_type IN ('credit_note','opening_advance','write_off')
+        UNION ALL
+        SELECT coalesce(p.party_id,'walk-in'), p.amount_paise-s.used_paise
+          FROM payments p JOIN payment_status s ON s.payment_id=p.id WHERE s.cancelled_ms IS NULL AND p.direction='in'
+        UNION ALL
+        SELECT coalesce(l.party_id,'walk-in'), l.debit_paise-l.credit_paise
+          FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='2000')
+      GROUP BY k HAVING sum(v)<>0"),
     ("bill_not_equal_items",
-     "SELECT d.id FROM documents d JOIN document_items i ON i.document_id=d.id GROUP BY d.id
-      HAVING sum(i.taxable_paise)<>d.taxable_paise OR sum(i.cgst_paise)<>d.cgst_paise
-          OR sum(i.sgst_paise)<>d.sgst_paise OR sum(i.igst_paise)<>d.igst_paise"),
+     "SELECT d.id FROM documents d JOIN (
+        SELECT document_id,taxable_paise t,cgst_paise c,sgst_paise s,igst_paise i FROM document_items
+        UNION ALL SELECT document_id,taxable_paise,cgst_paise,sgst_paise,igst_paise FROM document_charges) x
+      ON x.document_id=d.id GROUP BY d.id
+      HAVING sum(t)<>d.taxable_paise OR sum(c)<>d.cgst_paise OR sum(s)<>d.sgst_paise OR sum(i)<>d.igst_paise"),
     ("bill_payments_wrong",
-     "SELECT s.document_id FROM document_status s LEFT JOIN payment_allocations a ON a.document_id=s.document_id
-      GROUP BY s.document_id HAVING s.paid_paise<>coalesce(sum(a.amount_paise),0)"),
+     "SELECT id FROM (
+        SELECT document_id id,-paid_paise v FROM document_status
+        UNION ALL SELECT credit_document_id,amount_paise FROM settlements WHERE credit_document_id IS NOT NULL
+        UNION ALL SELECT debit_document_id,amount_paise FROM settlements WHERE debit_document_id IS NOT NULL)
+      GROUP BY id HAVING sum(v)<>0"),
+    ("payment_used_wrong",
+     "SELECT id FROM (
+        SELECT payment_id id,-used_paise v FROM payment_status
+        UNION ALL SELECT credit_payment_id,amount_paise FROM settlements WHERE credit_payment_id IS NOT NULL
+        UNION ALL SELECT debit_payment_id,amount_paise FROM settlements WHERE debit_payment_id IS NOT NULL)
+      GROUP BY id HAVING sum(v)<>0"),
+    ("returned_more_than_sold",
+     "SELECT f.id FROM document_links l JOIN document_items f ON f.id=l.from_item_id
+      JOIN document_items t ON t.id=l.to_item_id JOIN document_status s ON s.document_id=t.document_id
+      WHERE s.cancelled_ms IS NULL AND l.relation IN ('returned','converted') GROUP BY f.id,l.relation
+      HAVING sum(l.qty_e3)>f.qty_e3+f.free_qty_e3"),
+    ("goods_on_challan_not_equal_ledger",
+     "SELECT a.code FROM accounts a WHERE a.code='1210' AND
+        (SELECT coalesce(sum(debit_paise-credit_paise),0) FROM journal_lines WHERE account_id=a.id)
+        <> (SELECT coalesce(sum(i.cost_paise-(SELECT coalesce(sum(t.cost_paise),0) FROM document_links l
+              JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
+              WHERE l.from_item_id=i.id AND ts.cancelled_ms IS NULL)),0)
+            FROM documents d JOIN document_status s ON s.document_id=d.id JOIN document_items i ON i.document_id=d.id
+            WHERE d.doc_type='delivery_challan' AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL)"),
+    ("reserved_not_equal_orders",
+     "SELECT id FROM (
+        SELECT item_id id,-qty_e3 v FROM reservations
+        UNION ALL
+        SELECT i.id, i.qty_e3+i.free_qty_e3-(SELECT coalesce(sum(l.qty_e3),0) FROM document_links l
+             JOIN document_items t ON t.id=l.to_item_id JOIN document_status ts ON ts.document_id=t.document_id
+             WHERE l.from_item_id=i.id AND l.relation='converted' AND ts.cancelled_ms IS NULL)
+          FROM documents d JOIN document_status s ON s.document_id=d.id JOIN document_items i ON i.document_id=d.id
+          JOIN products p ON p.id=i.product_id
+          WHERE d.doc_type='sales_order' AND s.cancelled_ms IS NULL AND s.closed_ms IS NULL AND p.track_stock=1)
+      GROUP BY id HAVING sum(v)<>0"),
     ("tax_not_equal_ledger",
      "SELECT a.code FROM accounts a WHERE a.code IN ('2100','2110','2120') AND
         (SELECT coalesce(sum(credit_paise-debit_paise),0) FROM journal_lines WHERE account_id=a.id)
         <> (SELECT coalesce(sum(CASE a.code WHEN '2100' THEN cgst_paise WHEN '2110' THEN sgst_paise
-              ELSE igst_paise END),0)
-            FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL)"),
+              ELSE igst_paise END * CASE d.doc_type WHEN 'credit_note' THEN -1 ELSE 1 END),0)
+            FROM documents d JOIN document_status s ON s.document_id=d.id WHERE s.cancelled_ms IS NULL
+              AND d.doc_type IN ('tax_invoice','bill_of_supply','sales_debit_note','credit_note'))"),
 ];
 
 impl Store {
