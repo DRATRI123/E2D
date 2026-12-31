@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,9 +32,11 @@ import app.businessos.CartLine
 import app.businessos.R
 import kotlinx.coroutines.launch
 import uniffi.bos_core.BillPreview
-import uniffi.bos_core.Payment
+import uniffi.bos_core.ChargeLine
+import uniffi.bos_core.DocType
+import uniffi.bos_core.PaymentInput
 
-private enum class Pick { Nothing, Customer, Items, Discount }
+private enum class Pick { Nothing, Customer, Items, Discount, Options }
 
 @Composable
 fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
@@ -47,8 +50,9 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
     val saving = rememberAction()
     val lines = cart.lines.toList()
     // The core works out every amount shown here; the screen adds nothing up itself.
-    val preview by rememberLoad(lines, cart.party, cart.discount) {
-        if (lines.isEmpty()) null else read { previewBill(cart.preview()) }
+    val preview by rememberLoad(lines, cart.party, cart.head) {
+        val bill = cart.toBill()
+        if (lines.isEmpty()) null else read { previewBill(bill) }
     }
 
     when (pick) {
@@ -57,10 +61,20 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
             pick = Pick.Nothing
         }
         Pick.Items -> return ItemPicker { pick = Pick.Nothing }
+        Pick.Options -> return BillOptions { pick = Pick.Nothing }
         else -> {}
     }
-    Screen(stringResource(R.string.new_bill), onBack, actions = {
-        if (lines.isNotEmpty()) TextButton({ clearing = true }) { Text(stringResource(R.string.clear)) }
+    val type = cart.head.docType
+    Screen(if (type == DocType.TAX_INVOICE) stringResource(R.string.new_bill) else type.label(), onBack, actions = {
+        if (lines.isNotEmpty()) {
+            TextButton({
+                scope.launch {
+                    cart.start(DocType.TAX_INVOICE)
+                    onBack()
+                }
+            }) { Text(stringResource(R.string.hold)) }
+            TextButton({ clearing = true }) { Text(stringResource(R.string.clear)) }
+        }
     }, bottom = { if (lines.isNotEmpty()) SaveArea(preview, saving, onSaved) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -78,7 +92,7 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                     stringResource(R.string.add_items) to { pick = Pick.Items },
                 )
             }
-            itemsIndexed(lines, key = { _, l -> l.product.id }) { i, line ->
+            itemsIndexed(lines, key = { i, l -> "$i ${l.product.id}" }) { i, line ->
                 val total = (preview as? Load.Ready)?.value?.lineTotals?.getOrNull(i)
                 BillLinePanel(line, total, onEdit = { editing = i }) { change ->
                     scope.launch { cart.change(i, line.copy(qty = line.qty + change)) }
@@ -91,7 +105,8 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                         SecondButton(stringResource(R.string.discount), Modifier.weight(1f)) { pick = Pick.Discount }
                     }
                 }
-                item { Loaded(preview) { p -> if (p != null) TotalsPanel(p) } }
+                item { OptionsPanel(cart.head) { pick = Pick.Options } }
+                item { Loaded(preview) { p -> if (p != null) TotalsPanel(p, cart.head.charges) } }
             }
         }
     }
@@ -99,7 +114,7 @@ fun NewBillScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
         val line = lines.getOrNull(i)
         if (line == null) editing = null else LineEditor(line, { editing = null }) { cart.change(i, it) }
     }
-    if (pick == Pick.Discount) BillDiscount(cart.discount, { pick = Pick.Nothing }) { cart.giveDiscount(it) }
+    if (pick == Pick.Discount) BillDiscount(cart.head.discount, { pick = Pick.Nothing }) { d -> cart.change { it.copy(discount = d) } }
     if (clearing) AlertDialog(
         onDismissRequest = { clearing = false },
         title = { Text(stringResource(R.string.clear_bill)) },
@@ -133,11 +148,14 @@ private fun BillLinePanel(line: CartLine, total: Long?, onEdit: () -> Unit, onSt
 }
 
 @Composable
-private fun TotalsPanel(p: BillPreview) = Panel {
+private fun TotalsPanel(p: BillPreview, charges: List<ChargeLine>) = Panel {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val paid = p.lineTotals.takeLast(charges.size)
+        charges.forEachIndexed { i, c -> paid.getOrNull(i)?.let { AmountRow(c.name, rupees(it)) } }
         TotalsRows(p.totals)
         // SPEC: always say why this tax was chosen.
         Muted(stringResource(reasonText(p.reason)))
+        if (p.belowCost.isNotEmpty()) Text(stringResource(R.string.below_cost, p.belowCost.joinToString()), color = LocalWarning.current)
     }
 }
 
@@ -147,6 +165,8 @@ private fun reasonText(code: String): Int = when (code) {
     "at_shop" -> R.string.why_at_shop
     "not_registered" -> R.string.why_not_registered
     "composition_scheme" -> R.string.why_composition
+    "sez_with_tax", "export_with_tax" -> R.string.why_zero_with_tax
+    "sez_without_tax", "export_without_tax" -> R.string.why_zero_without_tax
     else -> R.string.why_exempt
 }
 
@@ -157,44 +177,61 @@ private fun SaveArea(state: Load<BillPreview?>, action: Action, onSaved: (String
     val cart = app.cart
     val preview = (state as? Load.Ready)?.value
     val known = cart.party != null
+    val isBill = cart.head.docType == DocType.TAX_INVOICE
     // A walk-in buyer normally pays now; a known customer may pay later.
     var method by rememberSaveable(known) { mutableStateOf(if (known) null else Method.Cash) }
-    var paymentId by rememberSaveable { mutableStateOf("") }
+    var split by remember { mutableStateOf<List<PaymentInput>>(emptyList()) }
+    var splitting by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
+    var useAdvance by rememberSaveable(cart.party?.id) { mutableStateOf(true) }
+    val fresh by rememberLoad(cart.party?.id) { cart.party?.let { p -> read { party(p.id) } } }
+    val party = (fresh as? Load.Ready)?.value
     val payable = preview?.totals?.payable ?: 0
+    val credit = if (isBill && useAdvance) minOf(party?.advancePaise ?: 0, payable) else 0
+    val rest = payable - credit
 
     fun save(oversell: String?) = action.run {
-        if (paymentId.isEmpty()) paymentId = app.read { newId() }
-        val paid = method?.takeIf { payable > 0 }?.let { Payment(paymentId, it.code, payable, "") }
-        onSaved(cart.sell(paid, oversell))
+        val one = method?.takeIf { rest > 0 }?.let { listOf(PaymentInput("", it.code, rest, "")) }
+        val payments = if (!isBill) emptyList() else split.ifEmpty { one.orEmpty() }
+        onSaved(cart.sell(payments.map { it.copy(id = app.read { newId() }) }, credit, oversell))
     }
     BottomArea {
         ErrorBox(action.error)
-        MethodChips(method, allowLater = true) { method = it }
+        if (isBill) {
+            if (party != null && party.duePaise > 0) Muted(stringResource(R.string.earlier_balance, rupees(party.duePaise)))
+            if (party != null && party.advancePaise > 0) {
+                SwitchRow(stringResource(R.string.use_advance_of, rupees(party.advancePaise)), useAdvance) { useAdvance = it }
+            }
+            MethodChips(method.takeIf { split.isEmpty() }, allowLater = split.isEmpty()) {
+                method = it
+                split = emptyList()
+            }
+            FilterChip(split.isNotEmpty(), { splitting = true }, {
+                Text(
+                    if (split.isEmpty()) stringResource(R.string.split_payment)
+                    else split.map { methodName(it.method) + " " + rupees(it.amountPaise) }.joinToString(" + "),
+                )
+            })
+        }
         MainButton(
-            if (preview == null) stringResource(R.string.save_bill) else stringResource(R.string.save_bill_of, rupees(payable)),
+            when {
+                preview == null -> stringResource(R.string.save_bill)
+                isBill -> stringResource(R.string.save_bill_of, rupees(payable))
+                else -> stringResource(R.string.save_of, rupees(payable))
+            },
             action, enabled = preview != null,
         ) { if (preview != null && preview.short.isNotEmpty()) asking = true else save(null) }
     }
+    if (splitting) SplitPayment(rest, split, { splitting = false }) { split = it }
     if (asking && preview != null) {
         var reason by rememberSaveable { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(stringResource(R.string.not_enough_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.not_enough_text, preview.short.joinToString()))
-                    Field(reason, { reason = it }, stringResource(R.string.reason), caps = KeyboardCapitalization.Sentences)
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    asking = false
-                    save(reason)
-                }, enabled = reason.isNotBlank()) { Text(stringResource(R.string.sell_anyway)) }
-            },
-            dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.back)) } },
-        )
+        Ask(
+            stringResource(R.string.not_enough_title), stringResource(R.string.sell_anyway), { asking = false }, reason,
+            reason.isNotBlank(), stringResource(R.string.back), { save(reason) },
+        ) {
+            Text(stringResource(R.string.not_enough_text, preview.short.joinToString()))
+            Field(reason, { reason = it }, stringResource(R.string.reason), caps = KeyboardCapitalization.Sentences)
+        }
     }
     ClearErrorOn(action, preview)
 }

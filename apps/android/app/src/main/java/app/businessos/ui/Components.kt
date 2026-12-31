@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -32,13 +34,18 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,12 +57,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,9 +88,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import java.time.LocalDate
 import uniffi.bos_core.Choice
+import uniffi.bos_core.DocType
 import uniffi.bos_core.formatMoney
 import uniffi.bos_core.formatQuantity
+import uniffi.bos_core.label
 
 fun rupees(paise: Long): String = "₹\u00A0" + formatMoney(paise)
 
@@ -350,6 +363,106 @@ fun EmptyBox(@DrawableRes icon: Int, title: String, text: String, action: Pair<S
         if (action != null) Button(action.second, Modifier.heightIn(min = 48.dp)) { Text(action.first) }
     }
 }
+
+/** A question or a short form. It closes when [onYes] has worked, and shows the problem when not. */
+@Composable
+fun Ask(
+    title: String,
+    yes: String,
+    onClose: () -> Unit,
+    typed: Any? = null,
+    enabled: Boolean = true,
+    no: String = stringResource(R.string.close),
+    onYes: suspend () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val action = rememberAction()
+    ClearErrorOn(action, typed)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                content()
+                ErrorBox(action.error)
+            }
+        },
+        confirmButton = {
+            TextButton({
+                action.run {
+                    onYes()
+                    onClose()
+                }
+            }, enabled = enabled && !action.busy) { Text(yes) }
+        },
+        dismissButton = { TextButton(onClose) { Text(no) } },
+    )
+}
+
+/** Asks for the reason that is kept with a cancelled record. */
+@Composable
+fun AskReason(title: String, text: String, onClose: () -> Unit, onYes: suspend (String) -> Unit) {
+    var reason by rememberSaveable { mutableStateOf("") }
+    Ask(title, title, onClose, reason, reason.isNotBlank(), stringResource(R.string.keep), { onYes(reason) }) {
+        Text(text)
+        Field(reason, { reason = it }, stringResource(R.string.reason), caps = KeyboardCapitalization.Sentences)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Chips(options: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((code, label) in options) FilterChip(selected == code, { onPick(code) }, { Text(label) })
+    }
+}
+
+/** 2026-12-31 as people write it: 31-12-2026. */
+fun day(iso: String): String = iso.split("-").reversed().joinToString("-")
+
+/** A word of the core in the app language, for example a document type. */
+@Composable
+fun word(key: String): String = label(key, isHindi())
+
+@Composable
+fun DocType.label(): String = word(name.lowercase().replace('_', '-'))
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateField(label: String, value: String?, help: String? = null, canClear: Boolean = false, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedTextField(
+            value = value?.let(::day).orEmpty(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.DateRange, null) },
+            supportingText = help?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
+        )
+        Box(
+            Modifier.matchParentSize().clickable(role = Role.Button) { open = true }
+                .semantics { contentDescription = "$label: ${value?.let(::day).orEmpty()}" },
+        )
+    }
+    if (!open) return
+    val millis = value?.let { LocalDate.parse(it).toEpochDay() * DAY }
+    val picker = rememberDatePickerState(initialSelectedDateMillis = millis)
+    DatePickerDialog({ open = false }, confirmButton = {
+        TextButton({
+            open = false
+            picker.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY).toString()) }
+        }) { Text(stringResource(R.string.done)) }
+    }, dismissButton = {
+        TextButton({
+            open = false
+            if (canClear) onPick(null)
+        }) { Text(stringResource(if (canClear) R.string.no_date else R.string.close)) }
+    }) { DatePicker(picker) }
+}
+
+private const val DAY = 24 * 60 * 60 * 1000L
 
 /** An old error goes away as soon as the user corrects something. */
 @Composable

@@ -11,7 +11,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
-    <!-- Backup is off: the database key cannot leave this phone. App backup comes in R2. -->
+    <!-- Backup is off: the database key cannot leave this phone. The app makes its own encrypted backup. -->
     <application
         android:name=".App"
         android:allowBackup="false"

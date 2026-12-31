@@ -129,8 +129,8 @@ fun ItemPicker(onDone: () -> Unit) {
 
 private fun discountText(d: Discount) = when (d) {
     is Discount.None -> ""
-    is Discount.Amount -> plain(d.paise, 2)
-    is Discount.Percent -> plain(d.bp, 2)
+    is Discount.Amount -> plain(d.v1, 2)
+    is Discount.Percent -> plain(d.v1, 2)
 }
 
 private fun toDiscount(text: String, percent: Boolean): Discount {

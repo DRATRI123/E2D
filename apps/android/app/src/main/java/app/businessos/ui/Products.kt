@@ -82,6 +82,7 @@ fun ProductRow(p: Product, chosen: Long = 0, onClick: () -> Unit) = ListRow(p.na
         p.stockE3 <= p.lowStockE3 -> StatusChip(stringResource(R.string.low_with_count, quantity(p.stockE3, p.unit)), Tone.Warn)
         else -> Muted(quantity(p.stockE3, p.unit))
     }
+    if (p.reservedE3 > 0) Muted(stringResource(R.string.reserved, quantity(p.reservedE3, p.unit)))
 }
 
 /** Shows a scaled number as typed text: 1990000 with 4 decimals is "199". */
@@ -144,7 +145,7 @@ private fun ProductFields(title: String, taxes: List<Choice>, old: Product?, onB
                         purchasePriceE4 = number(cost, 4, "price"),
                         mrpPaise = number(mrp, 2, "mrp").takeIf { it > 0 },
                         lowStockE3 = number(low, 3, "quantity"),
-                        stockE3 = number(stock, 3, "quantity"), stockValuePaise = 0,
+                        stockE3 = number(stock, 3, "quantity"), stockValuePaise = 0, reservedE3 = 0,
                     )
                     app.write { saveProduct(p) }
                     onBack()

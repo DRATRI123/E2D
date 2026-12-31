@@ -1,8 +1,12 @@
 package app.businessos.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,11 +51,11 @@ fun LanguageChips() {
     }
 }
 
-private val EMPTY = Business("", "", "retail", "", "", "unregistered", "", null)
+private val EMPTY = Business("", "", "retail", "", "", "unregistered", "", null, "")
 
 private val BusinessSaver: Saver<Business, Any> = listSaver(
-    { listOf(it.name, it.nameAlt, it.businessType, it.address, it.phone, it.registration, it.gstin, it.stateCode) },
-    { Business(it[0]!!, it[1]!!, it[2]!!, it[3]!!, it[4]!!, it[5]!!, it[6]!!, it[7]) },
+    { listOf(it.name, it.nameAlt, it.businessType, it.address, it.phone, it.registration, it.gstin, it.stateCode, it.lut) },
+    { Business(it[0]!!, it[1]!!, it[2]!!, it[3]!!, it[4]!!, it[5]!!, it[6]!!, it[7], it[8]!!) },
 )
 
 @Composable
@@ -74,6 +78,9 @@ private fun BusinessFields(b: Business, full: Boolean, onChange: (Business) -> U
     if (b.registration != "unregistered") GstinAndState(
         b.gstin, { latest = latest.copy(gstin = it); onChange(latest) }, b.stateCode, stringResource(R.string.gstin_help),
     ) { latest = latest.copy(stateCode = it); onChange(latest) }
+    if (full && b.registration == "regular") {
+        Field(b.lut, { onChange(b.copy(lut = it)) }, stringResource(R.string.lut), help = stringResource(R.string.lut_help))
+    }
 }
 
 @Composable
@@ -82,7 +89,12 @@ fun Onboarding() {
     val action = rememberAction()
     val myShop = stringResource(R.string.my_shop)
     var b by rememberSaveable(stateSaver = BusinessSaver) { mutableStateOf(EMPTY) }
+    var restoring by rememberSaveable { mutableStateOf(false) }
     ClearErrorOn(action, b)
+    if (restoring) {
+        BackHandler { restoring = false }
+        return RestoreScreen({ restoring = false }) { restoring = false }
+    }
     FormScreen(stringResource(R.string.app_name), null, bottom = {
         BottomArea {
             ErrorBox(action.error)
@@ -96,7 +108,57 @@ fun Onboarding() {
         Muted(stringResource(R.string.welcome_text))
         LanguageChips()
         BusinessFields(b, full = false) { b = it }
-        Muted(stringResource(R.string.no_backup_yet))
+        Section(stringResource(R.string.other_ways))
+        SecondButton(stringResource(R.string.restore_from_file), Modifier.fillMaxWidth()) { restoring = true }
+        SecondButton(stringResource(R.string.open_demo), Modifier.fillMaxWidth(), !action.busy) { action.run { app.openDemo() } }
+        Muted(stringResource(R.string.open_demo_help))
+    }
+}
+
+/** One business can have several GST registrations, each with its own numbers and stock. */
+@Composable
+fun BranchesScreen(onBack: () -> Unit, open: (String) -> Unit) {
+    val app = LocalApp.current
+    val action = rememberAction()
+    val state by rememberLoad { read { branches() } }
+    FormScreen(stringResource(R.string.gst_places), onBack) {
+        Muted(stringResource(R.string.gst_places_text))
+        ErrorBox(action.error)
+        Loaded(state) { rows ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (r in rows) Panel(onClick = { if (!r.current) action.run { app.write { switchBranch(r.id) } } }) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(r.name, style = MaterialTheme.typography.titleSmall)
+                        Muted(r.gstin.ifEmpty { stringResource(R.string.reg_none) })
+                        if (r.current) StatusChip(stringResource(R.string.in_use), Tone.Good)
+                        else Muted(stringResource(R.string.tap_to_switch))
+                    }
+                }
+            }
+        }
+        SecondButton(stringResource(R.string.add_gst_place), Modifier.fillMaxWidth()) { open("addbranch") }
+    }
+}
+
+@Composable
+fun AddBranchScreen(onBack: () -> Unit) {
+    val app = LocalApp.current
+    val action = rememberAction()
+    var b by rememberSaveable(stateSaver = BusinessSaver) { mutableStateOf(EMPTY.copy(registration = "regular")) }
+    ClearErrorOn(action, b)
+    FormScreen(stringResource(R.string.add_gst_place), onBack, bottom = {
+        BottomArea {
+            ErrorBox(action.error)
+            MainButton(stringResource(R.string.save), action) {
+                action.run {
+                    app.write { addBranch(b) }
+                    onBack()
+                }
+            }
+        }
+    }) {
+        BusinessFields(b, full = true) { b = it }
+        Muted(stringResource(R.string.ask_accountant))
     }
 }
 

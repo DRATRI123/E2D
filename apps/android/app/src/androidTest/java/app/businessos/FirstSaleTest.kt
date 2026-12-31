@@ -13,12 +13,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.businessos.ui.due
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import uniffi.bos_core.BillFilter
+import uniffi.bos_core.Group
 
 /** SPEC scenario 1 through the real screens, with the real encrypted database. */
 @RunWith(AndroidJUnit4::class)
@@ -64,12 +67,12 @@ class FirstSaleTest {
         ui.onNodeWithText(text(R.string.paid)).assertIsDisplayed()
 
         runBlocking {
-            val bill = state.read { bill(bills(null, null, 10u).single().id) }
-            assertEquals(10_500L, bill.row.payable)
+            val bill = state.read { bill(bills(BillFilter(Group.BILLS, null, "", false), null, 10u).single().id, false) }
+            assertEquals(10_500L, bill.row.payablePaise)
             assertEquals(0L, bill.row.due)
             assertEquals(9_000L, state.read { products("triphala", null, 10u) }.single().stockE3)
             assertTrue(state.read { checkData() }.isEmpty())
-            val pdf = state.read { billPdf(bill.row.id, "both") }
+            val pdf = state.read { billPdf(bill.row.id, "both", docSettings().print, 1u) }
             assertEquals("%PDF", String(pdf.copyOf(4)))
         }
     }

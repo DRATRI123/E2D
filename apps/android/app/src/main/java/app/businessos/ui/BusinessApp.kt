@@ -2,7 +2,12 @@ package app.businessos.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -19,9 +24,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +48,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.businessos.R
+import kotlinx.coroutines.launch
+import uniffi.bos_core.DocType
 
 @Composable
 fun BusinessApp() {
@@ -60,7 +70,7 @@ fun BusinessApp() {
         val failed = error
         when {
             failed != null -> Box(Modifier.safeDrawingPadding().padding(24.dp), Alignment.Center) {
-                androidx.compose.foundation.layout.Column {
+                Column {
                     ErrorBox(failed)
                     SecondButton(stringResource(R.string.try_again)) { attempt++ }
                 }
@@ -68,7 +78,24 @@ fun BusinessApp() {
             !open -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             app.hasPin && !app.unlocked -> LockScreen()
             !app.hasBusiness -> Onboarding()
-            else -> Main()
+            else -> Column {
+                if (app.demo) DemoBanner()
+                // Closing the sample business starts the screens of the real one afresh.
+                key(app.demo) { Main() }
+            }
+        }
+    }
+}
+
+/** Sample data must never be taken for real data. */
+@Composable
+private fun DemoBanner() {
+    val app = LocalApp.current
+    val action = rememberAction()
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(stringResource(R.string.demo_banner), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton({ action.run { app.closeDemo() } }) { Text(stringResource(R.string.close_demo)) }
         }
     }
 }
@@ -99,6 +126,8 @@ private fun NavHostController.tab(route: String) = navigate(route) {
 @Composable
 private fun Main() {
     val nav = rememberNavController()
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
     Scaffold(
@@ -119,7 +148,13 @@ private fun Main() {
             if (onTab && route != "more") ExtendedFloatingActionButton(
                 // The library hides the text from screen readers, so the name is given here.
                 modifier = Modifier.semantics { contentDescription = newBill },
-                onClick = { nav.navigate("newbill") },
+                onClick = {
+                    scope.launch {
+                        // A half-made quotation is held, so that New bill always makes a bill.
+                        if (app.cart.head.docType != DocType.TAX_INVOICE) app.cart.start(DocType.TAX_INVOICE)
+                        nav.navigate("newbill")
+                    }
+                },
                 icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(newBill) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -133,7 +168,8 @@ private fun Main() {
 private fun Routes(nav: NavHostController, pad: PaddingValues) {
     val back: () -> Unit = { nav.popBackStack() }
     NavHost(nav, "home", Modifier.padding(bottom = pad.calculateBottomPadding())) {
-        composable("home") { HomeScreen(nav::navigate, nav::tab) }
+        val open: (String) -> Unit = { if (Tab.entries.any { t -> t.route == it }) nav.tab(it) else nav.navigate(it) }
+        composable("home") { HomeScreen(open) }
         composable("bills") { BillsScreen(nav::navigate) }
         composable("products") { ProductsScreen(nav::navigate) }
         composable("parties") { PartiesScreen(nav::navigate) }
@@ -146,7 +182,29 @@ private fun Routes(nav: NavHostController, pad: PaddingValues) {
         composable("bill/{id}?new={new}") {
             BillScreen(it.arg("id"), it.arg("new") == "1", back, nav::navigate)
         }
-        composable("pdf/{id}") { PdfScreen(it.arg("id"), back) }
+        composable("pdf/{id}") {
+            val id = it.arg("id")
+            PdfScreen(stringResource(R.string.see_bill), back, id) { context -> billFile(context, id) }
+        }
+        composable("note/{id}") { NoteScreen(it.arg("id"), back, nav::navigate) }
+        composable("drafts") { DraftsScreen(back, nav::navigate) }
+        composable("payments") { PaymentsScreen(back, nav::navigate) }
+        composable("payment/{id}") { PaymentScreen(it.arg("id"), back, nav::navigate) }
+        composable("receive/{id}") { ReceiveScreen(it.arg("id"), back) }
+        composable("expenses") { ExpensesScreen(back, nav::navigate) }
+        composable("expense") { ExpenseForm(back) }
+        composable("reports") { ReportsScreen(back, nav::navigate) }
+        composable("report/{key}/{period}") { ReportScreen(it.arg("key"), it.arg("period"), null, back, nav::navigate) }
+        composable("statement/{id}") { ReportScreen("statement", "year", it.arg("id"), back, nav::navigate) }
+        composable("downloads") { DownloadsScreen(back) }
+        composable("import") { ImportScreen(back, nav::navigate) }
+        composable("backup") { BackupScreen(back, nav::navigate) }
+        composable("restore") { RestoreScreen(back) { nav.tab("home") } }
+        composable("bank") { BankScreen(back) }
+        composable("terms") { TermsScreen(back) }
+        composable("design") { DesignScreen(back, nav::navigate) }
+        composable("branches") { BranchesScreen(back, nav::navigate) }
+        composable("addbranch") { AddBranchScreen(back) }
         composable("product/{id}") { ProductForm(it.arg("id"), back) }
         composable("party/{id}") { PartyScreen(it.arg("id"), back, nav::navigate) }
         composable("partyform/{id}") { PartyForm(it.arg("id"), back) }

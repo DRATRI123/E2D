@@ -117,6 +117,8 @@ fun <T> rememberPaged(vararg keys: Any?, load: suspend AppState.(T?) -> List<T>)
 
 /** Turns an error code of the core into a sentence that says what to do. */
 fun errorText(context: Context, e: Throwable): String {
+    if (e is java.io.IOException) return context.getString(R.string.err_file, e.message.orEmpty())
+    if (e is SecurityException) return context.getString(R.string.err_no_access)
     if (e !is CoreException.Failed) return context.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
     @StringRes val id = when (e.code) {
         "cannot_open" -> R.string.err_cannot_open
@@ -131,7 +133,30 @@ fun errorText(context: Context, e: Throwable): String {
         "date_before_last_bill" -> R.string.err_date_before_last_bill
         "payment_too_large" -> R.string.err_payment_too_large
         "bill_cancelled" -> R.string.err_bill_cancelled
-        "bill_has_payments" -> R.string.err_bill_has_payments
+        "refund_needed" -> R.string.err_refund_needed
+        "has_follower" -> R.string.err_has_follower
+        "not_open" -> R.string.err_not_open
+        "more_than_left" -> R.string.err_more_than_left
+        "payment_cancelled" -> R.string.err_payment_cancelled
+        "payment_refunded" -> R.string.err_payment_refunded
+        "opening_used" -> R.string.err_opening_used
+        "card_number" -> R.string.err_card_number
+        "other_branch" -> R.string.err_other_branch
+        "picture_too_large" -> R.string.err_picture_too_large
+        "composition_zero_rated" -> R.string.err_composition_zero_rated
+        "gstin_exists" -> R.string.err_gstin_exists
+        "already_exists" -> R.string.err_already_exists
+        "busy" -> R.string.err_busy
+        "weak_password" -> R.string.err_weak_password
+        "no_backup_password" -> R.string.err_no_backup_password
+        "wrong_backup_password" -> R.string.err_wrong_backup_password
+        "backup_damaged" -> R.string.err_backup_damaged
+        "export_failed" -> R.string.err_export_failed
+        "file_too_large" -> R.string.err_file_too_large
+        "file_unreadable" -> R.string.err_file_unreadable
+        "file_empty" -> R.string.err_file_empty
+        "backup_not_saved" -> R.string.err_backup_not_saved
+        "no_bill_yet" -> R.string.err_no_bill_yet
         "bill_empty" -> R.string.err_bill_empty
         "bad_quantity" -> R.string.err_bad_quantity
         "bad_price" -> R.string.err_bad_price
@@ -164,5 +189,19 @@ private fun fieldName(context: Context, field: String): String = when (field) {
     "quantity" -> R.string.quantity
     "amount" -> R.string.amount
     "registration" -> R.string.gst_registration
+    "upi_id" -> R.string.upi_id
+    "due_days" -> R.string.due_days
+    "period" -> R.string.period
+    "due_date" -> R.string.due_date
+    "customer_type" -> R.string.gst_treatment
+    "charge_name" -> R.string.charge_name
+    "expense_head" -> R.string.expense_head
+    "gstin" -> R.string.gstin
+    "tax" -> R.string.gst_rate
+    "lut" -> R.string.lut
+    "picture" -> R.string.picture
+    "customer" -> R.string.customer
+    "payment_method" -> R.string.paid_by
+    "date" -> R.string.date
     else -> null
 }?.let(context::getString) ?: field

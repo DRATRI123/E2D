@@ -1,6 +1,23 @@
 package app.businessos.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,56 +43,176 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.businessos.R
+import uniffi.bos_core.BackupState
 import uniffi.bos_core.DaySales
+import uniffi.bos_core.DocType
 import uniffi.bos_core.Home
+import uniffi.bos_core.Month
 
 @Composable
-fun HomeScreen(open: (String) -> Unit, tab: (String) -> Unit) {
-    val state by rememberLoad { read { business() to home() } }
-    val name = (state as? Load.Ready)?.value?.first?.name.orEmpty()
-    Screen(name, onBack = null) { pad ->
+fun HomeScreen(open: (String) -> Unit) {
+    val app = LocalApp.current
+    val state by rememberLoad { read { HomeData(business()?.name.orEmpty(), home(), month(), backupState(), setting("quick").orEmpty()) } }
+    val ready = (state as? Load.Ready)?.value
+    LaunchedEffect(ready != null) { if (ready != null) app.dailyBackup() }
+    Screen(ready?.name.orEmpty(), onBack = null) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Loaded(state) { (_, h) -> HomeContent(h, open, tab) }
+            Loaded(state) { HomeContent(it, open) }
             Spacer(Modifier.height(72.dp)) // room for the New bill button
         }
     }
 }
 
+private data class HomeData(val name: String, val home: Home, val month: Month, val backup: BackupState, val quick: String)
+
 @Composable
-private fun HomeContent(h: Home, open: (String) -> Unit, tab: (String) -> Unit) {
+private fun HomeContent(d: HomeData, open: (String) -> Unit) {
+    val h = d.home
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (h.products == 0L) Panel {
             EmptyBox(
                 R.drawable.ic_box, stringResource(R.string.start_title), stringResource(R.string.start_text),
                 stringResource(R.string.add_product) to { open("product/new") },
             )
+            TextButton({ open("import") }, Modifier.padding(horizontal = 16.dp)) { Text(stringResource(R.string.import_title)) }
         }
         Metric(
             stringResource(R.string.sales_today), h.salesToday,
             pluralStringResource(R.plurals.bills, h.billsToday.toInt(), h.billsToday.toInt()),
-        ) { tab("bills") }
+        ) { open("report/sales-register/today") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(stringResource(R.string.received_today), h.receivedToday, null, Modifier.weight(1f)) { tab("bills") }
-            Metric(stringResource(R.string.to_receive), h.receivable, null, Modifier.weight(1f)) { tab("parties") }
+            Metric(stringResource(R.string.received_today), h.receivedToday, null, Modifier.weight(1f)) { open("report/payments/today") }
+            Metric(stringResource(R.string.to_receive), h.receivable, null, Modifier.weight(1f)) { open("report/dues/today") }
         }
+        Alerts(d, open)
+        Create(d.quick, open)
         if (h.week.any { it.amount > 0 }) WeekChart(h.week)
-        if (h.products > 0L) {
-            if (h.lowStock > 0) Panel(onClick = { tab("products") }) {
-                Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                    StatusChip(stringResource(R.string.low_stock), Tone.Warn)
-                    Text(pluralStringResource(R.plurals.low_stock_items, h.lowStock.toInt(), h.lowStock.toInt()))
-                }
+        if (h.products > 0L) MonthPanel(d, open)
+    }
+}
+
+/** Each line opens the records that it speaks about. */
+@Composable
+private fun Alerts(d: HomeData, open: (String) -> Unit) {
+    val app = LocalApp.current
+    val h = d.home
+    if (h.drafts > 0) Alert(stringResource(R.string.held_bills), Tone.Plain, h.drafts.toString()) { open("drafts") }
+    if (d.month.overdue > 0) Alert(stringResource(R.string.overdue), Tone.Bad, rupees(d.month.overdue)) { open("report/dues/today") }
+    if (h.lowStock > 0) Alert(
+        stringResource(R.string.low_stock), Tone.Warn, pluralStringResource(R.plurals.low_stock_items, h.lowStock.toInt(), h.lowStock.toInt()),
+    ) { open("report/low-stock/today") }
+    if (app.demo) return
+    val last = d.backup.lastMs
+    val days = if (last == null) null else (System.currentTimeMillis() - last) / (24 * 60 * 60 * 1000L)
+    when {
+        app.backupError != null -> Alert(stringResource(R.string.backup), Tone.Bad, stringResource(R.string.backup_failed)) { open("backup") }
+        last == null && h.week.any { it.amount > 0 } -> Alert(stringResource(R.string.backup), Tone.Bad, stringResource(R.string.no_backup)) { open("backup") }
+        days != null && days >= 3 -> Alert(stringResource(R.string.backup), Tone.Warn, stringResource(R.string.backup_old, days)) { open("backup") }
+    }
+}
+
+@Composable
+private fun Alert(name: String, tone: Tone, text: String, onClick: () -> Unit) = Panel(onClick = onClick) {
+    Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        StatusChip(name, tone)
+        Text(text)
+    }
+}
+
+/** Everything that can be made from Home. The owner chooses which ones stand here, and their order. */
+private enum class Quick(@StringRes val label: Int, val route: String, val type: DocType? = null) {
+    Quotation(R.string.make_quotation, "newbill", DocType.QUOTATION),
+    PaymentIn(R.string.payment_in, "parties"),
+    Expense(R.string.expense, "expense"),
+    Challan(R.string.make_challan, "newbill", DocType.DELIVERY_CHALLAN),
+    Order(R.string.make_order, "newbill", DocType.SALES_ORDER),
+    Reports(R.string.reports, "reports"),
+    Product(R.string.add_product, "product/new"),
+    Customer(R.string.add_customer, "partyform/new"),
+    Estimate(R.string.make_estimate, "newbill", DocType.ESTIMATE),
+    ProForma(R.string.make_pro_forma, "newbill", DocType.PRO_FORMA),
+    CreditNote(R.string.return_goods, "bills"),
+    Payments(R.string.payments, "payments"),
+    Expenses(R.string.expenses, "expenses"),
+    Downloads(R.string.downloads, "downloads"),
+}
+
+private fun chosen(saved: String): List<Quick> =
+    saved.split(",").mapNotNull { name -> Quick.entries.find { it.name == name } }.ifEmpty { Quick.entries.take(6) }
+
+@Composable
+private fun Create(saved: String, open: (String) -> Unit) {
+    val app = LocalApp.current
+    val action = rememberAction()
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Section(stringResource(R.string.quick_access))
+        TextButton({ arranging = true }) { Text(stringResource(R.string.arrange)) }
+    }
+    ErrorBox(action.error)
+    for (pair in chosen(saved).chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (q in pair) SecondButton(stringResource(q.label), Modifier.weight(1f)) {
+            action.run {
+                q.type?.let { app.cart.start(it) }
+                open(q.route)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondButton(stringResource(R.string.add_product), Modifier.weight(1f)) { open("product/new") }
-                SecondButton(stringResource(R.string.add_customer), Modifier.weight(1f)) { open("partyform/new") }
+        }
+        if (pair.size == 1) Spacer(Modifier.weight(1f))
+    }
+    if (arranging) Arrange(chosen(saved)) { arranging = false }
+}
+
+@Composable
+private fun Arrange(old: List<Quick>, onClose: () -> Unit) {
+    val app = LocalApp.current
+    val list = remember { old.toMutableStateList() }
+    Ask(stringResource(R.string.quick_access), stringResource(R.string.save), onClose, enabled = list.isNotEmpty(), onYes = {
+        val names = list.joinToString(",") { it.name }
+        app.write { setSetting("quick", names) }
+    }) {
+        Muted(stringResource(R.string.arrange_help))
+        for (q in list + Quick.entries.filter { it !in list }) {
+            val at = list.indexOf(q)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val name = stringResource(q.label)
+                Checkbox(at >= 0, { if (it) list.add(q) else list.remove(q) }, Modifier.semantics { contentDescription = name })
+                Text(name, Modifier.weight(1f))
+                if (at > 0) IconButton({ list.add(at - 1, list.removeAt(at)) }) {
+                    Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up, name))
+                }
             }
         }
     }
 }
+
+@Composable
+private fun MonthPanel(d: HomeData, open: (String) -> Unit) {
+    val m = d.month
+    Section(stringResource(R.string.this_month))
+    Panel {
+        Column {
+            Figure(stringResource(R.string.sales), rupees(m.sales)) { open("report/sales-register/month") }
+            Figure(stringResource(R.string.received), rupees(m.received)) { open("report/payments/month") }
+            Figure(stringResource(R.string.expenses), rupees(m.expenses)) { open("report/expenses/month") }
+            Figure(stringResource(R.string.gross_profit), rupees(m.grossProfit)) { open("report/profit-by-bill/month") }
+            Figure(stringResource(R.string.net_profit), rupees(m.netProfit)) { open("report/profit-loss/month") }
+            Figure(stringResource(R.string.new_customers), m.newParties.toString()) { open("parties") }
+            Figure(stringResource(R.string.stock_value), rupees(m.stockValue)) { open("report/stock/month") }
+            if (d.home.advances > 0) Figure(stringResource(R.string.customer_advances), rupees(d.home.advances)) { open("report/dues/month") }
+        }
+    }
+    Muted(stringResource(R.string.profit_help))
+}
+
+@Composable
+private fun Figure(label: String, value: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween) {
+        Text(label, Modifier.weight(1f))
+        Text(value, fontWeight = FontWeight.SemiBold)
+    }
 
 @Composable
 private fun Metric(label: String, paise: Long, note: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -93,7 +230,7 @@ private fun WeekChart(week: List<DaySales>) {
     val bar = MaterialTheme.colorScheme.primary
     val rest = MaterialTheme.colorScheme.outlineVariant
     val top = week.maxOf { it.amount }.coerceAtLeast(1)
-    val spoken = week.map { "${it.date}: ${rupees(it.amount)}" }.joinToString()
+    val spoken = week.map { "${day(it.date)}: ${rupees(it.amount)}" }.joinToString()
     val title = stringResource(R.string.last_7_days)
     Panel(Modifier.clearAndSetSemantics { contentDescription = "$title. $spoken" }) {
         Column(Modifier.padding(16.dp)) {
@@ -115,7 +252,7 @@ private fun WeekChart(week: List<DaySales>) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 for (d in week) Text(
-                    d.date.take(2), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant,
+                    d.date.takeLast(2), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
                 )
             }
