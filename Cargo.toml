@@ -33,6 +33,7 @@ calamine = "0.41.0"
 csv = "1.4.0"
 krilla = { version = "0.8.2", default-features = false }
 rustybuzz = "0.20.1"
+qrcodegen = "1.8.0"
 
 [profile.release]
 opt-level = "z"

@@ -2,7 +2,7 @@
 #[path = "../tests/common/mod.rs"]
 mod common;
 
-use bos_render::{Language, bill_pdf};
+use bos_render::{Language, Pictures, bill_pdf};
 use bos_storage_sqlite::BillFilter;
 use common::*;
 use std::hint::black_box;
@@ -78,6 +78,7 @@ fn main() {
         open(&path, &env).home().unwrap()
     });
     measure("Home", |_| x.s.home().unwrap());
+    measure("Month numbers of Home", |_| x.s.month().unwrap());
     let queries = ["trif", "ashvagandha churna", "9999", "त्रिफला", "tulsi va"];
     measure("Product search", |i| {
         x.s.products(queries[i % 5], None, 50).unwrap()
@@ -97,7 +98,14 @@ fn main() {
     });
     let print = x.s.bill(&last).unwrap().print;
     measure("A4 PDF with 20 lines", |_| {
-        bill_pdf(&print, Language::Both).unwrap()
+        bill_pdf(
+            &print,
+            Language::Both,
+            &Default::default(),
+            &Pictures::default(),
+            1,
+        )
+        .unwrap()
     });
     let t = Instant::now();
     let problems = x.s.check_data().unwrap();

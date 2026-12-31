@@ -994,3 +994,51 @@ fn statement_and_periods() {
         (52_500, 50_000 - 30_000, 20_000)
     );
 }
+
+/// Every word of every report has a translation.
+#[test]
+fn report_words_exist() {
+    use bos_render::Language::{English, Hindi};
+    let path = temp_db();
+    let env = env(4);
+    create_demo(&path, &KEY, Box::new(env.clone())).unwrap();
+    let x = Shop {
+        s: open(&path, &env),
+        env,
+        path,
+    };
+    let today = x.s.today();
+    let party = x.s.parties("", None, 1).unwrap()[0].party.id.clone();
+    let mut all = x.s.export_tables().unwrap();
+    all.push(x.s.statement(&party, today, today).unwrap());
+    for (key, _) in report_list() {
+        all.push(x.s.report(key, today.add_days(-40), today, false).unwrap());
+    }
+    let mut words: std::collections::BTreeSet<String> = ["cash", "upi", "bank", "card", "cheque"]
+        .map(String::from)
+        .into();
+    for r in &all {
+        words.insert(r.key.into());
+        words.extend(r.columns.iter().map(|c| c.key.to_string()));
+        for c in r.rows.iter().flat_map(|r| &r.cells).chain(&r.totals) {
+            if let bos_reports::Cell::Label(k) = c
+                && !k.is_empty()
+                && !k.starts_with("Demo")
+                && !k.starts_with("DEMO")
+            {
+                words.insert(k.clone());
+            }
+        }
+    }
+    words.extend(bos_ledger::CHART.iter().map(|c| format!("account-{}", c.1)));
+    words.extend(
+        bos_ledger::EXPENSE_HEADS
+            .iter()
+            .map(|c| format!("account-{}", c.0)),
+    );
+    let missing: Vec<_> = words
+        .iter()
+        .filter(|w| (English.text(w) == **w && **w != "free") || Hindi.text(w) == **w)
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}

@@ -9,7 +9,9 @@ license.workspace = true
 bos-domain.workspace = true
 bos-documents.workspace = true
 bos-compliance-in.workspace = true
-# simple-text shapes Indian scripts; images are not needed yet.
-krilla = { workspace = true, features = ["simple-text"] }
+bos-reports.workspace = true
+# simple-text shapes Indian scripts; raster-images draws the logo and signature.
+krilla = { workspace = true, features = ["simple-text", "raster-images"] }
+qrcodegen.workspace = true
 rustybuzz.workspace = true
 thiserror.workspace = true

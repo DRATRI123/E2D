@@ -260,6 +260,23 @@ pub enum CopyMark {
     Triplicate,
 }
 
+/// Receipt for money received or given back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintReceipt {
+    pub refund: bool,
+    pub number: String,
+    pub date: Date,
+    pub seller: Contact,
+    pub party: String,
+    pub party_alt: String,
+    pub amount: Paise,
+    pub method: String,
+    pub reference: String,
+    /// Number of each bill it was used for, with the amount.
+    pub used_for: Vec<(String, Paise)>,
+    pub cancelled: bool,
+}
+
 /// Details copied from the settings on the day the document was made.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
