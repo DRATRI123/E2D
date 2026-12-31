@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.businessos.R
 import uniffi.bos_core.BackupState
 import uniffi.bos_core.DaySales
@@ -223,7 +225,9 @@ private fun Metric(label: String, paise: Long, note: String?, modifier: Modifier
     Panel(modifier, onClick) {
         Column(Modifier.padding(16.dp)) {
             Muted(label)
-            Text(rupees(paise), style = MaterialTheme.typography.titleLarge)
+            // Large letters or a large amount: smaller, but never broken into two lines.
+            val style = MaterialTheme.typography.titleLarge
+            Text(rupees(paise), style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize))
             if (note != null) Muted(note)
         }
     }

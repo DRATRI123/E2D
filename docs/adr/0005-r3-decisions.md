@@ -69,3 +69,11 @@ Date: 2026-12-31. Status: accepted, changed when the accountant says so.
 - **Labels use Code 128.** It holds the digits of EAN-13 as well as own codes. Own codes have 8 digits, so nobody takes them for the code of another maker.
 - **The label shows a price only with tax included or as MRP.** It is a shop label, not the declaration that the law wants on a packet.
 - **Pictures are kept inside the encrypted database**, 10 for each record, so a backup holds them. A picture on a bill with a prescription counts as health data and is logged.
+
+## Languages
+
+- **Nine Indian languages are complete, for screens and for bills.** They were written by machine and are marked "needs human review", in the files and in the app. Until a speaker has checked a language, look at one bill before using it.
+- **Bill words and app words are separate settings.** A bill can carry English beside the other language.
+- **Amounts in words use our own number tables** (`locales/numbers`). An open data set that we compared with had mistakes.
+- **Names of states, units and tax kinds stay in English** in the eight new languages, because the GST portals use these names.
+- **Each language has its Noto font inside the app.** This is the main reason why the app grew.

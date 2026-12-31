@@ -69,6 +69,12 @@ class ShopTest {
         field(label).let { if (scroll) it.performScrollTo() else it }.performTextReplacement(value)
     }
 
+    /** The form closes by itself after saving. Going on before that would close the next page instead. */
+    private fun save() {
+        tap(text(R.string.save))
+        ui.waitUntil(60_000) { ui.onAllNodesWithText(text(R.string.save)).fetchSemanticsNodes().isEmpty() }
+    }
+
     private fun go(route: String) {
         ui.runOnUiThread { nav.navigate(route) }
         ui.waitForIdle()
@@ -95,12 +101,12 @@ class ShopTest {
         type(R.string.selling_price, "85.50")
         type(R.string.barcode_optional, "8901234567894")
         ui.onNodeWithText(text(R.string.track_batch)).performScrollTo().performClick()
-        tap(text(R.string.save))
+        save()
         ui.waitUntil(60_000) { runBlocking { state.read { products("Giloy", null, 5u) } }.isNotEmpty() }
 
         go("partyform/newsupplier")
         type(R.string.supplier_name, "Herbal Traders")
-        tap(text(R.string.save))
+        save()
         ui.waitUntil(60_000) { runBlocking { state.read { parties(uniffi.bos_core.Side.SUPPLIER, "Herbal", null, 5u) } }.isNotEmpty() }
 
         runBlocking { state.purchase.start(uniffi.bos_core.DocType.PURCHASE_INVOICE) }
@@ -152,9 +158,6 @@ class ShopTest {
         val shift = runBlocking { state.read { openShift() } }!!
         assertEquals(50_000L + 17_100L, shift.expectedPaise)
         assertEquals(18_000L, runBlocking { state.read { batches(giloy.id, false) } }.single().qtyE3)
-
-        // The saved purchase opens by itself. Leaving before that would put it on top of the next page.
-        waitFor(text(R.string.pay_supplier))
 
         go("shifts")
         tap(text(R.string.close_shift))

@@ -1,6 +1,6 @@
 # Status
 
-Release in work: **R3: purchases, stock and accounts**. R2 waits for the owner's 7 days in the shop. Updated 2026-12-31.
+Release: **R3: purchases, stock and accounts**, test version 0.3.0. R2 still waits for the owner's 7 days in the shop, R3 for the accountant. Updated 2026-12-31.
 
 The words mean (SPEC section 33): **Testing** = automated tests pass, waiting for a check on a real phone. **Verified** = checked on a real phone. Nothing is Verified yet, because no real phone was available. The owner's test is in [PHONE_TEST.md](PHONE_TEST.md).
 
@@ -12,13 +12,41 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | R0 | UI choice recorded with measurements | [ADR 0001](adr/0001-ui-framework.md), provisional: emulator only |
 | R1 | Scenario 1 on a phone in airplane mode | Passed on an Android 11 emulator in airplane mode. **Open: a real phone** |
 | R2 | The owner bills a real shop for 7 days and daily totals match a manual count | **Open.** Part C of [PHONE_TEST.md](PHONE_TEST.md). Only the owner can do this |
+| R3 | An accountant checks one month of books and GST working | **Open.** Part D of [PHONE_TEST.md](PHONE_TEST.md). Only an accountant can do this |
+
+## New in R3
+
+| Feature | Status | Test evidence | Known limits |
+|---|---|---|---|
+| Suppliers, order, goods receipt in parts, bill, return, payments | Testing | `purchases.rs`: scenarios 7 and 13; `random_shop.rs`; shop flow on the emulator | No separate purchase request: the report "Items to order" shows what is low, and an order is made by hand |
+| Reverse charge with own invoice | Testing | `purchases.rs` | Only whole cancelling. **Accountant should check** |
+| Batches, expiry, first to expire first, serial numbers | Testing | `store_room.rs`: scenario 15; `random_shop.rs` | |
+| Units, sets, store rooms, transfers, stock count, average or first in first out | Testing | `store_room.rs`, `random_shop.rs` | |
+| Counter with scan, cash and change; cash shift | Testing | `selling.rs`, shop flow on the emulator | Cash drawer needs a real printer |
+| Price lists, buy-and-get-free, coupons, credit limit, many bills from Excel | Testing | `selling.rs`, `shop_tools.rs` | |
+| Price labels with barcode, weighing machine labels | Testing | Another program read all printed codes | No real label paper and no real machine tried |
+| Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | Testing | `books.rs` | Columns differ between banks: tried with made-up files only |
+| GSTR-1 file, GSTR-3B working, GST on purchases, limits by date | Testing | `gst.rs`: all taxes equal the ledger to the paisa | Not tried on the portal. **Accountant should check** |
+| E-invoice and e-way bill files, IRN, QR and e-way number on the bill | Testing | `gst.rs` | Not tried on the portals. **Try one bill first** |
+| Pharmacy: composition, schedule, prescription, H1 register, substitutes, goods near expiry, licences on bills | Testing | `medicine.rs` | **A pharmacist must confirm the rules** |
+| Ayurveda: classical or proprietary, book, ingredients, label points, risky words, loss by drying | Testing | `medicine.rs` | **An adviser must confirm** |
+| Batch, expiry, maker, MRP, serial number on bills; packing list | Testing | `render` tests, looked at | |
+| Warning for a GST credit note after 30 November | Testing | `gst.rs`, `limits.rs` | |
+| 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | Testing | `reports.rs`: all agree with the ledger | |
+| Photos on products, parties and bills | Testing | `shop_tools.rs` | Not yet on the page of a payment |
+| Gujarati, Marathi, Punjabi, Bengali, Tamil, Telugu, Kannada, Malayalam: app, bills and amount in words | Testing | The build stops if a text is missing; every language printed on every paper size | **Written by machine. Each language needs a check by somebody who speaks it.** Names of states, units and tax kinds are only in English and Hindi |
+| All screens open | Testing | `ScreensTest`: 103 pages with the sample business, no error | On the emulator only |
+| Books after 10,000 random purchases, sales, returns, transfers, counts, payments and own entries | Testing | `random_shop.rs`, with both ways of counting cost | |
+| Move from R1 or R2 to R3 without losing data | Testing | `upgrade.rs` from the real R1 and R2 databases; one shop on the emulator went from R1 to R2 to R3 with the same numbers | |
+
+**Not built, do it with your accountant:** TDS and TCS, import of goods and services, GST on advances for services, amendments of filed returns.
 
 ## New in R2
 
 | Feature | Status | Test evidence | Known limits |
 |---|---|---|---|
 | Quotation, estimate, pro forma, order, challan; turn one into the next, also in parts | Testing | Scenario 6, `documents.rs`, emulator | |
-| Credit note and debit note | Testing | Scenario 4: part returns add up to the bill to the paisa; emulator | Warning about the last day for GST comes with the R3 screens |
+| Credit note and debit note | Testing | Scenario 4: part returns add up to the bill to the paisa; emulator | |
 | Charges, notes, due date, terms, held bills | Testing | Storage tests, emulator | |
 | Sales to SEZ and outside India, LUT | Testing | Storage tests | Rupees only. **Accountant should check** |
 | Split and part payments, advance, refund, write-off, undo of a payment | Testing | Scenario 3, thousands of random actions with the books equal | |
@@ -40,7 +68,7 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Feature | Status | Test evidence | Known limits |
 |---|---|---|---|
 | GST math, discounts, round-off, returns | Testing | V1 to V6, property tests, 40,000 random bills equal to a second calculator in Python | |
-| Which tax applies: same state, other state, walk-in, composition, not registered, exempt, old rates | Testing | `compliance_in` tests, scenario 13 | Reverse charge comes in R3 |
+| Which tax applies: same state, other state, walk-in, composition, not registered, exempt, old rates | Testing | `compliance_in` tests, scenario 13 | |
 | GSTIN and state check | Testing | Unit tests with the check digit | It checks the form of a GSTIN, not whether it is active |
 | Business setup, "set up later" | Testing | Emulator, on-device test | |
 | Products, second name, barcode, MRP check, archive | Testing | Storage tests, emulator | |
@@ -52,7 +80,7 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Part payment and full payment | Testing | Scenario 2, emulator |  |
 | Cancel a bill | Testing | Scenario 5, `documents.rs` | Bills that have a credit note must have that cancelled first |
 | Double-entry journal for every action | Testing | 10,000 random actions, trial balance stays equal | |
-| PDF bill in English, Hindi or both; view and share | Testing | `render` tests, looked at on the emulator | Letters other than English and Hindi print as "?" |
+| PDF bill in English, Hindi or both; view and share | Testing | `render` tests, looked at on the emulator |  |
 | Home: sales, received, to receive, 7 days, low stock | Testing | Storage tests, emulator | |
 | English and Hindi app | Testing | Build stops if a text is missing | **Hindi needs a check by a Hindi speaker** |
 | Light, dark, 200% letters | Testing | Looked at on the emulator | |
@@ -66,24 +94,6 @@ The words mean (SPEC section 33): **Testing** = automated tests pass, waiting fo
 | Check my data | Testing | Finds 4 kinds of damaged totals in a test | Takes about 8 seconds with 100,000 bills on a computer, longer on a phone. See [benchmarks](benchmarks.md) |
 | Outbox and audit row for every action | Testing | Storage tests | Nothing is sent until R4 |
 
-## R3 so far (screens are written, not yet tried on a phone)
+## Not in R3
 
-| Feature | Status | Test evidence | Known limits |
-|---|---|---|---|
-| Suppliers, order, goods receipt in parts, bill, return, payments | In development | `purchases.rs`: scenarios 7 and 13 | |
-| Reverse charge with own invoice | In development | `purchases.rs` | Only whole cancelling. **Accountant should check** |
-| Batches, expiry, first to expire first, serial numbers | In development | `store_room.rs`: scenario 15 | |
-| Units, sets, store rooms, transfers, stock count, average or first in first out | In development | `store_room.rs` | |
-| Price lists, buy-and-get-free, coupons, credit limit, cash shift | In development | `selling.rs` | |
-| Entries by hand, own accounts, bank statement matching, cheques, locked periods, year end | In development | `books.rs` | |
-| GSTR-1 file, GSTR-3B working, GST on purchases, limits by date | In development | `gst.rs`: all taxes equal the ledger to the paisa | Not tried on the portal. **Accountant should check** |
-| E-invoice and e-way bill files, IRN, QR and e-way number on the bill | In development | `gst.rs` | Not tried on the portals. Try one bill first |
-| Pharmacy: composition, schedule, prescription, H1 register, substitutes, goods near expiry, licences on bills | In development | `medicine.rs` | **A pharmacist must confirm the rules** |
-| Ayurveda: classical or proprietary, book, ingredients, label points, risky words, loss by drying | In development | `medicine.rs` | **An adviser must confirm** |
-| Batch, expiry, maker, MRP, serial number on bills; packing list | In development | `render` tests, looked at | |
-| Warning for a GST credit note after 30 November | In development | `gst.rs`, `limits.rs` | |
-| 19 new reports: trial balance, balance sheet, cash flow, day book, purchases, batches, expiry, what to order | In development | `reports.rs`: all agree with the ledger | |
-
-## Not in R2
-
-Purchases, suppliers, batches, expiry, accounts screens and GST returns (R3). Server, sync, staff and online backup (R4). Reminders by message (R5, R6). The app shows none of these.
+Server, sync, staff and online backup (R4). Reminders by message (R5, R6). The app shows none of these.

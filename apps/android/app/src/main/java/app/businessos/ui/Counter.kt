@@ -156,7 +156,7 @@ fun CounterScreen(onBack: () -> Unit, open: (String) -> Unit) {
         }
     }
     if (scanning) Scanner({ scanning = false }) { enter(it) }
-    if (taking && p != null) TakeMoney(p, { taking = false }) { sold ->
+    if (taking && p != null) TakeMoney(p, action, { taking = false }) { sold ->
         taking = false
         done = sold
     }
@@ -169,11 +169,11 @@ private class Sold(val id: String, val number: String, val change: Long)
 fun quickCash(payable: Long): List<Long> =
     listOf(1_000L, 5_000, 10_000, 20_000, 50_000, 200_000).map { note -> (payable + note - 1) / note * note }.filter { it > payable }.distinct().sorted().take(4)
 
+/** [action] belongs to the page: this window closes as soon as the bill is empty, and the sale must still finish. */
 @Composable
-private fun TakeMoney(p: BillPreview, onClose: () -> Unit, onSold: (Sold) -> Unit) {
+private fun TakeMoney(p: BillPreview, action: Action, onClose: () -> Unit, onSold: (Sold) -> Unit) {
     val app = LocalApp.current
     val payable = p.totals.payable
-    val action = rememberAction()
     var method by rememberSaveable { mutableStateOf(Method.Cash) }
     var given by rememberSaveable { mutableStateOf(plain(payable, 2)) }
     var asking by remember { mutableStateOf(false) }

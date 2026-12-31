@@ -1,6 +1,6 @@
-# Threat model for R2
+# Threat model for R3
 
-R2 is one phone, one owner and no network. The table says what protects the data and what does not.
+R3 is still one phone, one owner and no network. The table says what protects the data and what does not.
 
 | Danger | Protection | What is left |
 |---|---|---|
@@ -20,11 +20,15 @@ R2 is one phone, one owner and no network. The table says what protects the data
 | App killed or battery empty while saving | One transaction per action. Tested by failing every write step and by killing the process 12 times | Broken storage hardware: use the daily backup |
 | Clock set back to reuse a date or skip the PIN wait | A bill cannot be dated before the last one; negative time counts as zero | A clock set forward gives a wrong bill date |
 | Bad text in names, barcodes or bills | SQL values are always bound; lengths are limited; the PDF gets plain text | |
+| Health data in prescriptions is seen or misused | Kept in its own table inside the encrypted database, never in the event log or in log files. Every look, print and register is written in a list that nobody can change. Not used for offers | One phone has one user, so everybody who knows the PIN can open it. Separate rights for staff come with R4. Printed bills and exported registers are outside our control |
+| Bank statement files | Only the lines are kept. Only the last 4 digits of an account are asked for, never a password. The app has no contact with a bank | The downloaded statement stays in the phone's Downloads until the owner deletes it |
+| Photos on bills | Inside the encrypted database, up to 10 for each record, size limited | A photo of a prescription is health data too; the app logs who opens it |
+| Files for the GST portals contain names and GSTINs | Made only on request, in the app's private folder until shared | The user uploads them. Shared copies are outside our control |
 | Harmful dependency | Versions locked; licence check in every build; `cargo xtask licences` refuses unsuitable licences | No outside security review before R8 |
 | Secret in the repository | No secrets are needed. The signing key file is ignored by git and CI searches for keys | |
 
-Not covered because it does not exist yet: server, accounts, sync, payments by gateway, health data.
+Not covered because it does not exist yet: server, accounts, sync, payments by gateway, rights for several users.
 
 ## Personal data (DPDP)
 
-The app stores customer names, phones, addresses and GSTINs on the phone only. We receive none of it. The main duties of the law are expected from May 2027; notice, consent, correction and deletion are planned for R4, when data first leaves the phone.
+The app stores names, phones, addresses and GSTINs of customers and suppliers, and with the Pharmacy pack also names of patients and doctors, on the phone only. We receive none of it. The main duties of the law are expected from May 2027; notice, consent, correction and deletion are planned for R4, when data first leaves the phone.

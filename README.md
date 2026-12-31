@@ -1,6 +1,6 @@
 # BusinessOS
 
-Billing, stock and accounts for small Indian businesses. It works without internet. This repository is at release **R2: daily billing for one shop** of the plan in [docs/SPEC.md](docs/SPEC.md).
+Billing, stock and accounts for small Indian businesses. It works without internet. This repository is at release **R3: purchases, stock and accounts** of the plan in [docs/SPEC.md](docs/SPEC.md).
 
 **What works and what does not: [docs/STATUS.md](docs/STATUS.md).** Test on a phone: [docs/PHONE_TEST.md](docs/PHONE_TEST.md).
 

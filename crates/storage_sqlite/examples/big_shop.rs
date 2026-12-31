@@ -3,7 +3,7 @@
 mod common;
 
 use bos_render::{Language, Pictures, bill_pdf};
-use bos_storage_sqlite::{BillFilter, ReportInfo, report_list};
+use bos_storage_sqlite::{BatchInput, BillFilter, BusinessInput, ReportInfo, report_list};
 use common::*;
 use std::hint::black_box;
 use std::time::Instant;
@@ -30,6 +30,11 @@ fn main() {
         .unwrap_or(100_000);
     let began = Instant::now();
     let mut x = shop("regular");
+    x.s.update_business(&BusinessInput {
+        gstin: "24AAPFU0939F1Z1".into(),
+        ..business("regular")
+    })
+    .unwrap();
     // Bills are spread over 300 days that end today, so lists and reports see real dates.
     x.set_time(NOON - 300 * DAY_MS);
     let words = [
@@ -52,6 +57,31 @@ fn main() {
     let parties: Vec<String> = (0..20_000)
         .map(|i| x.party(&format!("Ramesh Patel {i}"), Some("24")))
         .collect();
+    let suppliers: Vec<String> = (0..200)
+        .map(|i| x.supplier(&format!("Agency {i}"), "", Some("24")))
+        .collect();
+    let buy = |x: &mut Shop, i: usize, lines: usize| {
+        let items: Vec<(&str, i64, i64)> = (0..lines)
+            .map(|n| (products[(i * 11 + n * 17) % 10_000].as_str(), 20, 55))
+            .collect();
+        let mut b = x.buy(&suppliers[i % 200], &format!("N{i}-{lines}"), &items);
+        for (n, l) in b.lines.iter_mut().enumerate() {
+            l.batch = BatchInput {
+                batch_no: format!("B{}", (i + n) % 50),
+                expires_on: Some(day(if n % 5 == 0 {
+                    "2027-02-28"
+                } else {
+                    "2028-01-31"
+                })),
+                ..Default::default()
+            };
+        }
+        x.s.save_purchase(&b).unwrap();
+    };
+    // Every third product is kept in batches.
+    for p in products.iter().step_by(3) {
+        x.change(p, |p| p.tracking = "expiry".into()).unwrap();
+    }
     for i in 0..bills {
         x.set_time(NOON - 300 * DAY_MS + (i as i64) * 300 * DAY_MS / bills as i64);
         let lines: Vec<(&str, i64, i64)> = (0..3)
@@ -62,10 +92,14 @@ fn main() {
             b.payments = vec![cash(&x.s, 100)];
         }
         x.s.finalize_bill(&b).unwrap();
+        if i % 20 == 0 {
+            buy(&mut x, i / 20, 5);
+        }
     }
     x.set_time(NOON);
     println!(
-        "10,000 products, 20,000 customers, {bills} bills made in {:.0} s\n",
+        "10,000 products, 20,000 customers, {bills} bills and {} purchases made in {:.0} s\n",
+        bills / 20,
         began.elapsed().as_secs_f64()
     );
     println!("| Action | Middle ms | Slowest ms |\n|---|---|---|");
@@ -96,6 +130,8 @@ fn main() {
         x.s.finalize_bill(&b).unwrap();
         last = b.id;
     });
+    measure("Save a purchase with 20 batches", |i| buy(&mut x, i, 20));
+    measure("What expires in 90 days", |_| x.s.expiring(90).unwrap());
     let print = x.s.bill(&last).unwrap().print;
     measure("A4 PDF with 20 lines", |_| {
         bill_pdf(
@@ -125,6 +161,12 @@ fn main() {
         "| Slowest report of 30 days: {} | {:.0} | |",
         slowest.1, slowest.0
     );
+    let t = Instant::now();
+    black_box(x.s.gstr1(day("2026-11-01"), day("2026-11-30")).unwrap());
+    once("GSTR-1 file of one month", t);
+    let t = Instant::now();
+    black_box(x.s.gstr3b(day("2026-11-01"), day("2026-11-30")).unwrap());
+    once("GSTR-3B working of one month", t);
     x.s.set_backup_password("correct horse").unwrap();
     let file = x.path.with_extension("bosbackup");
     let t = Instant::now();

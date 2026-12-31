@@ -1,13 +1,13 @@
-# Phone test for R2
+# Phone test for R3
 
 For the owner. Write **yes** or **no** after each line. Send back the "no" lines with a screenshot, the phone model and the Android version.
 
-There are three parts: A (15 minutes), B (backup, 10 minutes) and C (7 days in the shop). **Do B before C.**
+There are five parts: A (first functions, 15 minutes), B (backup, 10 minutes), C (7 days in the shop), D (one month for the accountant) and E (new in this version, 25 minutes). Best order: **A, B, E, then C and D together.** If you did A and B with the last version, start with E.
 
 ## Install
 
 1. Copy `businessos-arm64-v8a-release.apk` to the phone and open it. Allow "install unknown apps" for this one time.
-2. If the R1 test app is installed, open the new file over it. Your data stays. If Android says "App not installed", the old one has another key: make a backup first if you need the data, then remove it.
+2. If an older test app (R1 or R2) is installed, **make a backup first**, then open the new file over it. Your data stays. If Android says "App not installed", the old one has another key: remove it only after the backup, then restore the backup.
 3. Turn **airplane mode on** for part A.
 
 ## A. All functions (15 minutes)
@@ -65,9 +65,52 @@ This is the finish line of R2: **you bill a real shop for 7 days and the daily t
 
 If a day does not match, send that line and the exported "Day summary". Please remove customer names first.
 
+## D. One month for the accountant
+
+This is the finish line of R3: **an accountant checks one month of books and GST working.**
+
+1. For one month, write all purchases, expenses and payments in the app as well.
+2. Read your bank statement: More → Books → Bank matching. Nothing should stay open without a reason.
+3. Give the accountant these files: Reports → Trial balance, Profit and loss, Balance sheet, Sales register, Purchase register, GST on purchases, HSN. And More → GST returns → GSTR-1 file and GSTR-3B.
+4. The accountant compares them with the own calculation. Send back every difference.
+5. **Do not file from the app alone** before this check is done. Compare the totals on the GST portal before you submit.
+
+| Checked by the accountant | Right | Wrong, with the number |
+|---|---|---|
+| Trial balance and balance sheet | | |
+| Profit of the month | | |
+| Value of the stock | | |
+| GST on sales | | |
+| GST credit on purchases | | |
+| GSTR-1 file accepted by the portal's offline check | | |
+| One e-way bill file accepted | | |
+| One e-invoice file accepted, if you need e-invoices | | |
+
+## E. New in this version (25 minutes)
+
+You can do this in the sample business first: More → Try with sample data.
+
+| # | Do this | You must see |
+|---|---|---|
+| 1 | Parties → Suppliers → add one. Then on the supplier: New purchase, one product, his bill number → Save | The stock goes up. "To pay" at the supplier |
+| 2 | Write the same bill number again | The app refuses it |
+| 3 | Pay supplier: a part of it. Then Statement | Bill, payment and what is left |
+| 4 | A product with "Batches and expiry". Buy two batches with different dates, then sell | The batch that expires first is taken |
+| 5 | A batch with an old date. Try to sell it | Refused |
+| 6 | More → Counter → Start shift with the cash in the drawer. Scan or type three products → Take payment → 500 | The right change. The next sale starts at once |
+| 7 | Close shift, count the cash | Right, or how much is missing |
+| 8 | More → Stock → Stock count: count two products, one of them wrong | Only the counted ones change |
+| 9 | More → Stock → Price labels. Print one page at 100 % and scan it with the app | The product is found |
+| 10 | More → Prices and offers: a price list for one customer, and "10 + 1 free" | Both on the next bill |
+| 11 | More → Medicines → turn on your pack. **Pharmacy:** a Schedule H1 product | The bill asks for patient and doctor. The register shows it |
+| 12 | **Ayurveda:** Check the label of one product. "Check an advertisement" with your own text | What is missing. Risky words are marked |
+| 13 | Your bill with drug or Ayurvedic licence, batch and expiry | All printed. **Show it to your pharmacist or adviser** |
+| 14 | More → GST returns → this month | The same taxes as in the sales register |
+| 15 | More → App language → your mother tongue. Then Bill design → bill language | **Which words are wrong or strange?** Send a picture |
+
 ---
 
-# R2 की जाँच (हिन्दी)
+# जाँच (हिन्दी)
 
 *(Hindi text: needs human review.)*
 
@@ -80,3 +123,5 @@ If a day does not match, send that line and the exported "Day summary". Please r
 7. खर्च, रिपोर्ट, Excel, लोगो और रसीद प्रिंटर देखें।
 8. बैकअप का पासवर्ड रखें और **रिकवरी कुंजी कागज़ पर लिखें**। दूसरे फ़ोन पर बैकअप वापस लाकर देखें।
 9. 7 दिन तक दुकान के बिल ऐप में भी बनाएँ। हर शाम गिनती को "दिन का सार" से मिलाएँ। अपना पुराना तरीका भी चालू रखें।
+10. नया: सप्लायर और खरीद जोड़ें, एक्सपायरी वाला बैच बेचें, काउंटर पर शिफ्ट शुरू और बंद करें, स्टॉक गिनें, अपनी भाषा में बिल देखें।
+11. एक महीने का हिसाब, GSTR-1 और GSTR-3B अपने अकाउंटेंट से जाँच कराएँ। उससे पहले सिर्फ़ ऐप के भरोसे रिटर्न न भरें।
